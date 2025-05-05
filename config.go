@@ -1,0 +1,49 @@
+package main
+
+import (
+	"os"
+
+	"github.com/u3mur4/stremio-torrent-addon/torrent"
+	"gopkg.in/yaml.v3"
+)
+
+type SiteConfig struct {
+	Type        string   `yaml:"type"`
+	Username    string   `yaml:"username"`
+	Password    string   `yaml:"password"`
+	Languages   []string `yaml:"languages"`
+	Resolutions []string `yaml:"resolutions"`
+}
+
+func (s *SiteConfig) TorrentSite() torrent.Site {
+	if s.Type == "newinsane" {
+		return torrent.NewNewInsaneSite(s.Username, s.Password, s.Languages, s.Resolutions)
+	}
+
+	panic("unknown site type")
+}
+
+type Config struct {
+	Url         string       `yaml:"url"`
+	DownloadDir string       `yaml:"downloads_dir"`
+	TorrentsDir string       `yaml:"torrents_dir"`
+	Sites       []SiteConfig `yaml:"sites"`
+}
+
+func (c *Config) TorrentServer() (*TorrentServer, error) {
+	return NewTorrentServer(c.DownloadDir, c.TorrentsDir)
+}
+
+func LoadConfig() (*Config, error) {
+	f, err := os.ReadFile("config.yaml")
+	if err != nil {
+		return nil, err
+	}
+
+	var config Config
+	err = yaml.Unmarshal(f, &config)
+	if err != nil {
+		return nil, err
+	}
+	return &config, nil
+}
