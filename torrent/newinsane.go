@@ -56,10 +56,19 @@ func (d *NewInsaneTorrentDetails) ToResult(request SearchRequest) SearchResult {
 		emojis = append(emojis, emoji)
 	}
 
+	description := strings.Builder{}
+	description.WriteString(strings.Join(emojis, " "))
+	description.WriteString(" | ")
+	description.WriteString(d.Resolition())
+	description.WriteString(" | ")
+	description.WriteString(d.Size)
+	description.WriteString("\n")
+	description.WriteString(d.ReleaseName)
+
 	return SearchResult{
 		Id:          d.TorrentID,
 		FileId:      d.FileId(request.Season, request.Episode),
-		Description: fmt.Sprintf("%s | %s | %s\n%s", strings.Join(emojis, " "), d.Resolition(), d.Size, d.ReleaseName),
+		Description: description.String(),
 	}
 }
 
