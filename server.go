@@ -317,6 +317,14 @@ func NewAddonServerFromConfig() (*AddonServer, error) {
 		return nil, err
 	}
 
+	level, err := logrus.ParseLevel(config.LogLevel)
+	if err != nil {
+		logrus.SetLevel(logrus.WarnLevel)
+		logrus.WithError(err).Warn("invalid log level")
+	} else {
+		logrus.SetLevel(level)
+	}
+
 	server, err := config.TorrentServer()
 	if err != nil {
 		return nil, err

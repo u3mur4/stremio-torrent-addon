@@ -27,6 +27,7 @@ type Config struct {
 	Url         string       `yaml:"url"`
 	DownloadDir string       `yaml:"downloads_dir"`
 	TorrentsDir string       `yaml:"torrents_dir"`
+	LogLevel    string       `yaml:"log_level"`
 	Sites       []SiteConfig `yaml:"sites"`
 }
 
