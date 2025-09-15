@@ -59,7 +59,9 @@ func (s *TorrentServer) AddTorrent(key string, torrentPath string, download bool
 	logrus.WithField("path", torrentPath).WithField("key", key).Debug("new torrent added")
 
 	if download {
-		tr.DownloadAll()
+		go func() {
+			tr.DownloadAll()
+		}()
 	}
 
 	s.torrentsCache[key] = tr
