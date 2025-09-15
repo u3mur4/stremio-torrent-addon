@@ -132,11 +132,11 @@ func handleRangeHeader(c *gin.Context, fileLength int64) (int64, int64, error) {
 	return start, end, nil
 }
 
-func streamReader(c *gin.Context, r io.Reader, start, end int64, fileLength int64) {
+func streamReader(c *gin.Context, r io.Reader, contentType string, start, end int64, fileLength int64) {
 	c.Header("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, fileLength))
 	c.Header("Accept-Ranges", "bytes")
 	c.Header("Content-Length", fmt.Sprintf("%d", end-start+1))
-	c.Header("Content-Type", "application/octet-stream") // Adjust MIME type if needed
+	c.Header("Content-Type", contentType) // Adjust MIME type if needed
 	c.Status(http.StatusPartialContent)
 
 	if seeker, ok := r.(io.Seeker); ok {
@@ -242,7 +242,7 @@ func (a *AddonServer) Router() *gin.Engine {
 		file := tr.Files()[fileID]
 
 		c.Header("Content-Length", fmt.Sprintf("%d", file.Length()))
-		c.Header("Content-Type", "application/octet-stream") // Adjust MIME type if needed
+		c.Header("Content-Type", getContentTypeFromExtension(file.DisplayPath())) // Adjust MIME type if needed
 	})
 
 	engine.GET("/:site/play/:torrent_id/:file_id", func(c *gin.Context) {
@@ -270,6 +270,8 @@ func (a *AddonServer) Router() *gin.Engine {
 
 		// Get the file from the torrent
 		file := tr.Files()[fileID]
+
+		contentType := getContentTypeFromExtension(file.DisplayPath())
 
 		localFilePath := path.Join(a.config.DownloadDir, file.Path())
 		fileLength := file.Length()
@@ -303,7 +305,7 @@ func (a *AddonServer) Router() *gin.Engine {
 			return
 		}
 
-		streamReader(c, reader, start, end, fileLength)
+		streamReader(c, reader, contentType, start, end, fileLength)
 	})
 
 	// ... add more routes here

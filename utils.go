@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -37,6 +38,50 @@ func parseRangeHeader(header string, fileSize int64) (int64, int64, error) {
 	}
 
 	return start, end, nil
+}
+
+// GetContentType returns the MIME type based on the file extension.
+// If the extension is not recognized as a video type, it returns "application/octet-stream".
+func getContentTypeFromExtension(filename string) string {
+	// Define a map of video file extensions to their MIME types
+	videoMimeTypes := map[string]string{
+		".mp4":  "video/mp4",
+		".mkv":  "video/x-matroska",
+		".avi":  "video/x-msvideo",
+		".mov":  "video/quicktime",
+		".wmv":  "video/x-ms-wmv",
+		".flv":  "video/x-flv",
+		".webm": "video/webm",
+		".mpeg": "video/mpeg",
+		".mpg":  "video/mpeg",
+		".ts":   "video/mp2t",
+		".m3u8": "application/vnd.apple.mpegurl",
+		".vp8":  "video/webm", // vp8 is often found in WebM files
+	}
+
+	// Define a map of audio file extensions to their MIME types
+	audioMimeTypes := map[string]string{
+		".flac": "audio/flac",
+		".mp3":  "audio/mpeg",
+		".wav":  "audio/wav",
+		".wma":  "audio/x-ms-wma",
+		".aac":  "audio/aac",
+		".ogg":  "audio/ogg",
+	}
+
+	// Get the file extension from the filename
+	ext := strings.ToLower(filepath.Ext(filename))
+
+	// Return the corresponding MIME type or "application/octet-stream" if not found
+	if mimeType, found := videoMimeTypes[ext]; found {
+		return mimeType
+	}
+
+	if mimeType, found := audioMimeTypes[ext]; found {
+		return mimeType
+	}
+
+	return "application/octet-stream"
 }
 
 // parseRangeHeader parses the Range header and returns the start and end values
