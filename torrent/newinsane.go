@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -72,18 +73,73 @@ func (d *NewInsaneTorrentDetails) ToResult(request SearchRequest) SearchResult {
 	}
 }
 
-func (d *NewInsaneTorrentDetails) Point(languaes, resolutions []string) (point int) {
+// CalculateCloseness returns a score representing how close the given season and episode
+// are to the requested season and episode. Higher scores mean closer matches.
+func calculateCloseness(requestedSeason, requestedEpisode, actualSeason, actualEpisode int) int {
+
+	abs := func(a int) int {
+		return int(math.Abs(float64(a)))
+	}
+
+	// Calculate the absolute difference between requested and actual seasons
+	seasonDifference := abs(requestedSeason - actualSeason)
+
+	// Calculate the absolute difference between requested and actual episodes
+	episodeDifference := abs(requestedEpisode - actualEpisode)
+
+	// Calculate the closeness score
+	// You can adjust the base value and the factors to fit your requirements
+	baseScore := 10    // Base score for a perfect match
+	seasonWeight := 2  // Weight for season difference
+	episodeWeight := 1 // Weight for episode difference
+
+	// Calculate the score based on differences
+	score := baseScore - (seasonDifference * seasonWeight) - (episodeDifference * episodeWeight)
+
+	// Ensure the score is not negative
+	if score < 0 {
+		score = 0
+	}
+
+	return score
+}
+
+func (d *NewInsaneTorrentDetails) Point(request SearchRequest, languaes, resolutions []string) (point int) {
 	languages := d.Languages()
 	for index, language := range languages {
 		if slices.Contains(languages, language) {
-			point += len(languages) - index + 1
+			point += len(languages) - index
 		}
 	}
 
 	for index, resolution := range resolutions {
 		if strings.EqualFold(d.Resolition(), resolution) {
-			point += len(resolutions) - index + 1
+			point += len(resolutions) - index
 		}
+	}
+
+	// Add point based on good seasion and episode
+
+	// Compile the regex
+	re := regexp.MustCompile(`[Ss](\d{2})(?:[Ee](\d{2}))?`)
+	matches := re.FindStringSubmatch(d.ReleaseName)
+
+	if len(matches) > 0 {
+		season, err := strconv.Atoi(matches[1])
+		if err != nil {
+			logrus.WithError(err).Error("Failed to convert season to int")
+		}
+
+		episode := 0
+		if len(matches) > 2 && matches[2] != "" {
+			episode, err = strconv.Atoi(matches[2])
+			if err != nil {
+				// Handle conversion error for episode
+				logrus.WithError(err).Error("Failed to convert episode to int")
+			}
+		}
+
+		point += calculateCloseness(request.Season, request.Episode, season, episode)
 	}
 
 	// Normalize and add points based on size
@@ -298,7 +354,7 @@ func (s *NewInsaneSite) Search(request SearchRequest) []SearchResult {
 
 	sorter := NewPointBasedSorter[SearchResult]()
 	for _, detail := range details {
-		sorter.Append(detail.ToResult(request), detail.Point(s.Languages, s.Resolutions))
+		sorter.Append(detail.ToResult(request), detail.Point(request, s.Languages, s.Resolutions))
 	}
 
 	return sorter.Sort()
