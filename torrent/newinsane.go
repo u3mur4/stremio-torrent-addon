@@ -15,7 +15,9 @@ import (
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
+	"github.com/alitto/pond"
 	"github.com/sirupsen/logrus"
+	"github.com/valyala/fastjson"
 )
 
 // Define a map to hold the category mappings
@@ -36,6 +38,15 @@ var categoryMap = map[string]string{
 	"14": "film_eng_dvd_r",
 }
 
+type FilenameWithSize struct {
+	Name string
+	Size string
+}
+
+func (f FilenameWithSize) SizeInBytes() (int64, error) {
+	return parseSizeString(f.Size)
+}
+
 type NewInsaneTorrentDetails struct {
 	TorrentID   string
 	Category    string
@@ -47,6 +58,7 @@ type NewInsaneTorrentDetails struct {
 	Size        string
 	Seeders     string
 	Leechers    string
+	FileList    []FilenameWithSize
 }
 
 func (d *NewInsaneTorrentDetails) ToResult(request SearchRequest) SearchResult {
@@ -68,9 +80,13 @@ func (d *NewInsaneTorrentDetails) ToResult(request SearchRequest) SearchResult {
 
 	return SearchResult{
 		Id:          d.TorrentID,
-		FileId:      d.FileId(request.Season, request.Episode),
+		FileId:      fmt.Sprintf("%d", d.FileId(request.Season, request.Episode)),
 		Description: description.String(),
 	}
+}
+
+func (d *NewInsaneTorrentDetails) SeasionAndEpisode() (int, int) {
+	return parseSeasionAndEpisode(d.ReleaseName)
 }
 
 // CalculateCloseness returns a score representing how close the given season and episode
@@ -119,26 +135,8 @@ func (d *NewInsaneTorrentDetails) Point(request SearchRequest, languaes, resolut
 	}
 
 	// Add point based on good seasion and episode
-
-	// Compile the regex
-	re := regexp.MustCompile(`[Ss](\d{2})(?:[Ee](\d{2}))?`)
-	matches := re.FindStringSubmatch(d.ReleaseName)
-
-	if len(matches) > 0 {
-		season, err := strconv.Atoi(matches[1])
-		if err != nil {
-			logrus.WithError(err).Error("Failed to convert season to int")
-		}
-
-		episode := 0
-		if len(matches) > 2 && matches[2] != "" {
-			episode, err = strconv.Atoi(matches[2])
-			if err != nil {
-				// Handle conversion error for episode
-				logrus.WithError(err).Error("Failed to convert episode to int")
-			}
-		}
-
+	season, episode := d.SeasionAndEpisode()
+	if season != 0 && episode != 0 {
 		point += calculateCloseness(request.Season, request.Episode, season, episode)
 	}
 
@@ -165,8 +163,38 @@ func (d *NewInsaneTorrentDetails) Point(request SearchRequest, languaes, resolut
 	return
 }
 
-func (d *NewInsaneTorrentDetails) FileId(season, episode int) string {
-	return "0"
+func (d *NewInsaneTorrentDetails) FileId(requestSeason, requestEpisode int) int {
+	if requestSeason == 0 {
+		// find the largest file
+		largerstIndex := 0
+		largestSize := int64(0)
+		for index, file := range d.FileList {
+			size, err := file.SizeInBytes()
+			if err != nil {
+				logrus.WithError(err).WithField("size", size).Error("cannot get size of file")
+				continue
+			}
+			if size > largestSize {
+				largerstIndex = index
+				largestSize = size
+			}
+		}
+		return largerstIndex
+	}
+
+	// find the closest file based on season and episode
+	bestIndex := 0
+	bestPoint := 0
+	for index, file := range d.FileList {
+		season, episode := parseSeasionAndEpisode(file.Name)
+		point := calculateCloseness(requestSeason, requestEpisode, season, episode)
+		if point > bestPoint {
+			bestIndex = index
+			bestPoint = point
+		}
+	}
+
+	return bestIndex
 }
 
 func (d *NewInsaneTorrentDetails) Resolition() string {
@@ -381,7 +409,96 @@ func (s *NewInsaneSite) searchImdb(imdb_id string) []NewInsaneTorrentDetails {
 	body, err := s.makeAuthenticatedRequest(req)
 	defer body.Close()
 
-	return s.parseSearchResult(body)
+	results := s.parseSearchResult(body)
+
+	pool := pond.New(8, 100)
+	for index, result := range results {
+		pool.Submit(func() {
+			filelist := s.populateFilelist(result.TorrentID)
+			results[index].FileList = filelist
+		})
+	}
+	pool.StopAndWait()
+	return results
+}
+
+func (s *NewInsaneSite) populateFilelist(torrentId string) []FilenameWithSize {
+	fileListUrl := s.siteUrl.JoinPath("ajax.php")
+
+	// Headers to be included in the request
+	headers := map[string]string{
+		"User-Agent":       "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0",
+		"Accept":           "*/*",
+		"Accept-Language":  "en-US,en;q=0.5",
+		"Content-Type":     "application/x-www-form-urlencoded; charset=UTF-8",
+		"X-Requested-With": "XMLHttpRequest",
+		"Origin":           "https://newinsane.info",
+		"Connection":       "keep-alive",
+		"Sec-Fetch-Dest":   "empty",
+		"Sec-Fetch-Mode":   "cors",
+		"Sec-Fetch-Site":   "same-origin",
+		"Priority":         "u=0",
+		"TE":               "trailers",
+	}
+
+	// Data to be sent in the POST request
+	data := fmt.Sprintf("action=getfilelist&props%%5Bid%%5D=%s&props%%5Bnoreload%%5D=true&popupid=filelistpopup", torrentId)
+
+	req, err := http.NewRequest("POST", fileListUrl.String(), strings.NewReader(data))
+	if err != nil {
+		logrus.WithError(err).Warn("cannot create file list request")
+		return []FilenameWithSize{}
+	}
+
+	// Set headers
+	for key, value := range headers {
+		req.Header.Set(key, value)
+	}
+
+	body, err := s.makeAuthenticatedRequest(req)
+	defer body.Close()
+
+	return s.parseFilelist(body)
+}
+
+func (s *NewInsaneSite) parseFilelist(body io.Reader) (filelist []FilenameWithSize) {
+	data, err := io.ReadAll(body)
+	if err != nil {
+		logrus.WithError(err).Warn("error reding filelist body")
+		return
+	}
+
+	// Parse the JSON data using fastjson
+	var p fastjson.Parser
+	v, err := p.ParseBytes(data)
+	if err != nil {
+		logrus.WithError(err).Warn("error parsing JSON")
+		return
+	}
+
+	// Extract the HTML content from the JSON data
+	content := string(v.Get("data", "content").GetStringBytes())
+
+	// Parse the HTML content using goquery
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(content))
+	if err != nil {
+		logrus.WithError(err).Warn("error parsing HTML")
+		return
+	}
+
+	// Traverse the HTML document to find table rows
+	doc.Find("table.filelist tr").Each(func(index int, item *goquery.Selection) {
+		// Extract filename and size
+		filename := item.Find("td").Eq(0).Text()
+		size := item.Find("td").Eq(1).Text()
+
+		// Add the result to the filelist
+		if filename != "" && size != "" {
+			filelist = append(filelist, FilenameWithSize{Name: filename, Size: size})
+		}
+	})
+
+	return
 }
 
 func (s *NewInsaneSite) parseSearchResult(body io.Reader) (results []NewInsaneTorrentDetails) {

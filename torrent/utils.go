@@ -3,9 +3,12 @@ package torrent
 import (
 	"fmt"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/sirupsen/logrus"
 )
 
 type ByteSize uint64
@@ -78,4 +81,30 @@ func parseSizeString(bytes string) (int64, error) {
 	// Calculate the number of bytes
 	bytesValue := math.Round(value * math.Pow(1024, float64(power)))
 	return int64(bytesValue), nil
+}
+
+func parseSeasionAndEpisode(filename string) (int, int) {
+	// Compile the regex
+	re := regexp.MustCompile(`[Ss](\d{2})(?:[Ee](\d{2}))?`)
+	matches := re.FindStringSubmatch(filename)
+
+	if len(matches) > 0 {
+		season, err := strconv.Atoi(matches[1])
+		if err != nil {
+			logrus.WithError(err).Error("Failed to convert season to int")
+		}
+
+		episode := 0
+		if len(matches) > 2 && matches[2] != "" {
+			episode, err = strconv.Atoi(matches[2])
+			if err != nil {
+				// Handle conversion error for episode
+				logrus.WithError(err).Error("Failed to convert episode to int")
+			}
+		}
+
+		return season, episode
+	}
+
+	return 0, 0
 }
