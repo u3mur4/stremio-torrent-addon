@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/sirupsen/logrus"
+	"github.com/gin-gonic/gin"
 )
 
 func exitIfErr(err error) {
@@ -15,7 +15,7 @@ func exitIfErr(err error) {
 }
 
 func main() {
-	logrus.SetLevel(logrus.DebugLevel)
+	gin.SetMode(gin.ReleaseMode)
 
 	addon, err := NewAddonServerFromConfig()
 	exitIfErr(err)
