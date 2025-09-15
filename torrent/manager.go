@@ -89,6 +89,6 @@ func (m *Manager) Torrent(site, id string) (string, error) {
 	// If not found in cache, proceed to load the torrent
 	key := fmt.Sprintf("%s_%s", site, id)
 	return m.torrentCache.Search(key, func() (io.Reader, error) {
-		return torrent_site.Torrent(key)
+		return torrent_site.Torrent(id)
 	})
 }
