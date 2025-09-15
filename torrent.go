@@ -22,7 +22,7 @@ type TorrentServer struct {
 
 func NewTorrentServer(download_dir, torrents_dir string) (*TorrentServer, error) {
 	config := torrent.NewDefaultClientConfig()
-	// config.Seed = true;
+	config.Seed = true;
 	config.DataDir = download_dir
 	// config.Debug = true
 	config.NoDHT = true
@@ -55,6 +55,7 @@ func (s *TorrentServer) AddTorrent(key string, torrentPath string) (*torrent.Tor
 	if err != nil {
 		return nil, err
 	}
+	<-tr.GotInfo()
 	logrus.WithField("path", torrentPath).WithField("key", key).Debug("new torrent added")
 
 	s.torrentsCache[key] = tr
