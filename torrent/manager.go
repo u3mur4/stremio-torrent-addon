@@ -3,6 +3,7 @@ package torrent
 import (
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -78,7 +79,7 @@ func (m *Manager) Search(site string, request SearchRequest) []SearchResult {
 	})
 }
 
-func (m *Manager) Torrent(site, id string) (string, error) {
+func (m *Manager) Torrent(site, id string, cache bool) (string, error) {
 	torrent_site, ok := m.sites[site]
 	if !ok {
 		err := fmt.Errorf("unknown torrent site")
@@ -86,9 +87,32 @@ func (m *Manager) Torrent(site, id string) (string, error) {
 		return "", err
 	}
 
-	// If not found in cache, proceed to load the torrent
-	key := fmt.Sprintf("%s_%s", site, id)
-	return m.torrentCache.Search(key, func() (io.Reader, error) {
-		return torrent_site.Torrent(id)
-	})
+	if cache {
+		// If not found in cache, proceed to load the torrent
+		key := fmt.Sprintf("%s_%s", site, id)
+		return m.torrentCache.Search(key, func() (io.Reader, error) {
+			return torrent_site.Torrent(id)
+		})
+	}
+
+	// Create a temporary file in the system's default temp directory
+	tmpFile, err := os.CreateTemp("", fmt.Sprintf("%s_%s-*.torrent", site, id))
+	if err != nil {
+		return "", fmt.Errorf("failed to create temp file: %v", err)
+	}
+	defer tmpFile.Close()
+
+	reader, err := torrent_site.Torrent(id)
+	if err != nil {
+		return "", err
+	}
+
+	// Write the content from the reader to the temporary file
+	_, err = io.Copy(tmpFile, reader)
+	if err != nil {
+		return "", fmt.Errorf("failed to write to temp file: %v", err)
+	}
+
+	// Return the full path of the temporary file
+	return tmpFile.Name(), nil
 }

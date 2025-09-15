@@ -95,7 +95,7 @@ func (a *AddonServer) Search(site string, request torrent.SearchRequest) []Strea
 	return streams
 }
 
-func (a *AddonServer) Torrent(site, torrent_id string) (*ts.Torrent, error) {
+func (a *AddonServer) Torrent(site, torrent_id string, download bool) (*ts.Torrent, error) {
 	key := fmt.Sprintf("%s_%s", site, torrent_id)
 
 	tr, err := a.server.GetTorrent(key)
@@ -103,12 +103,12 @@ func (a *AddonServer) Torrent(site, torrent_id string) (*ts.Torrent, error) {
 		return tr, nil
 	}
 
-	torrentPath, err := a.manager.Torrent(site, torrent_id)
+	torrentPath, err := a.manager.Torrent(site, torrent_id, download)
 	if err != nil {
 		return nil, err
 	}
 
-	return a.server.AddTorrent(key, torrentPath)
+	return a.server.AddTorrent(key, torrentPath, download)
 }
 
 func handleRangeHeader(c *gin.Context, fileLength int64) (int64, int64, error) {
@@ -226,7 +226,7 @@ func (a *AddonServer) Router() *gin.Engine {
 		}
 
 		// Retrieve the torrent
-		tr, err := a.Torrent(site, torrentID)
+		tr, err := a.Torrent(site, torrentID, false)
 		if err != nil {
 			c.JSON(500, gin.H{"error": "Failed to retrieve torrent"})
 			return
@@ -256,7 +256,7 @@ func (a *AddonServer) Router() *gin.Engine {
 		}
 
 		// Retrieve the torrent
-		tr, err := a.Torrent(site, torrentID)
+		tr, err := a.Torrent(site, torrentID, true)
 		if err != nil {
 			c.JSON(500, gin.H{"error": "Failed to retrieve torrent"})
 			return

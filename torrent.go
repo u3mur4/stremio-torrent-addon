@@ -50,13 +50,17 @@ func (s *TorrentServer) GetTorrent(key string) (*torrent.Torrent, error) {
 	return nil, fmt.Errorf("torrent %s not found", key)
 }
 
-func (s *TorrentServer) AddTorrent(key string, torrentPath string) (*torrent.Torrent, error) {
+func (s *TorrentServer) AddTorrent(key string, torrentPath string, download bool) (*torrent.Torrent, error) {
 	tr, err := s.client.AddTorrentFromFile(torrentPath)
 	if err != nil {
 		return nil, err
 	}
 	<-tr.GotInfo()
 	logrus.WithField("path", torrentPath).WithField("key", key).Debug("new torrent added")
+
+	if download {
+		tr.DownloadAll()
+	}
 
 	s.torrentsCache[key] = tr
 	return tr, nil
@@ -152,7 +156,7 @@ func (s *TorrentServer) LoadTorrents() error {
 			if err != nil {
 				retErr = err
 			}
-			s.AddTorrent(f.Name(), torrentPath)
+			s.AddTorrent(f.Name(), torrentPath, true)
 		}
 	}
 
