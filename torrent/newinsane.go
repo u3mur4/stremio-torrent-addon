@@ -85,8 +85,8 @@ func (d *NewInsaneTorrentDetails) ToResult(request SearchRequest) SearchResult {
 	}
 }
 
-func (d *NewInsaneTorrentDetails) SeasionAndEpisode() (int, int) {
-	return parseSeasionAndEpisode(d.ReleaseName)
+func (d *NewInsaneTorrentDetails) SeasonAndEpisode() (int, int) {
+	return parseSeasonAndEpisode(d.ReleaseName)
 }
 
 // CalculateCloseness returns a score representing how close the given season and episode
@@ -134,8 +134,8 @@ func (d *NewInsaneTorrentDetails) Point(request SearchRequest, languaes, resolut
 		}
 	}
 
-	// Add point based on good seasion and episode
-	season, episode := d.SeasionAndEpisode()
+	// Add point based on good season and episode
+	season, episode := d.SeasonAndEpisode()
 	if season != 0 && episode != 0 {
 		point += calculateCloseness(request.Season, request.Episode, season, episode)
 	}
@@ -186,7 +186,7 @@ func (d *NewInsaneTorrentDetails) FileId(requestSeason, requestEpisode int) int 
 	bestIndex := 0
 	bestPoint := 0
 	for index, file := range d.FileList {
-		season, episode := parseSeasionAndEpisode(file.Name)
+		season, episode := parseSeasonAndEpisode(file.Name)
 		point := calculateCloseness(requestSeason, requestEpisode, season, episode)
 		if point > bestPoint {
 			bestIndex = index
@@ -411,11 +411,11 @@ func (s *NewInsaneSite) searchImdb(request SearchRequest) []NewInsaneTorrentDeta
 
 	results := s.parseSearchResult(body)
 
-	// remove wrong seasion and episodes from results
+	// remove wrong season and episodes from results
 	filteredResults := []NewInsaneTorrentDetails{}
 	for _, result := range results {
-		seasion, episode := result.SeasionAndEpisode()
-		if request.Season > 0 && seasion != request.Season {
+		Season, episode := result.SeasonAndEpisode()
+		if request.Season > 0 && Season != request.Season {
 			continue
 		}
 		if request.Episode > 0 && episode > 0 && episode != request.Episode {

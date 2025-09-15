@@ -83,7 +83,7 @@ func parseSizeString(bytes string) (int64, error) {
 	return int64(bytesValue), nil
 }
 
-func parseSeasionAndEpisode(filename string) (int, int) {
+func parseSeasonAndEpisode(filename string) (int, int) {
 	// Compile the regex
 	re := regexp.MustCompile(`[Ss](\d{2})(?:[Ee](\d{2}))?`)
 	matches := re.FindStringSubmatch(filename)
