@@ -378,7 +378,7 @@ func (s *NewInsaneSite) makeAuthenticatedRequest(req *http.Request) (io.ReadClos
 }
 
 func (s *NewInsaneSite) Search(request SearchRequest) []SearchResult {
-	details := s.searchImdb(request.ImdbID)
+	details := s.searchImdb(request)
 
 	sorter := NewPointBasedSorter[SearchResult]()
 	for _, detail := range details {
@@ -388,10 +388,10 @@ func (s *NewInsaneSite) Search(request SearchRequest) []SearchResult {
 	return sorter.Sort()
 }
 
-func (s *NewInsaneSite) searchImdb(imdb_id string) []NewInsaneTorrentDetails {
+func (s *NewInsaneSite) searchImdb(request SearchRequest) []NewInsaneTorrentDetails {
 	// Create the query parameters
 	query := url.Values{}
-	query.Set("search", imdb_id)
+	query.Set("search", request.ImdbID)
 	query.Set("searchshort", "imdb")
 	query.Set("sort", "7") // sort by seed
 	query.Set("type", "asc")
@@ -410,6 +410,20 @@ func (s *NewInsaneSite) searchImdb(imdb_id string) []NewInsaneTorrentDetails {
 	defer body.Close()
 
 	results := s.parseSearchResult(body)
+
+	// remove wrong seasion and episodes from results
+	filteredResults := []NewInsaneTorrentDetails{}
+	for _, result := range results {
+		seasion, episode := result.SeasionAndEpisode()
+		if request.Season > 0 && seasion != request.Season {
+			continue
+		}
+		if request.Episode > 0 && episode > 0 && episode != request.Episode {
+			continue
+		}
+		filteredResults = append(filteredResults, result)
+	}
+	results = filteredResults
 
 	pool := pond.New(8, 100)
 	for index, result := range results {
