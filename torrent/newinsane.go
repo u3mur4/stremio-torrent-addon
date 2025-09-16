@@ -122,17 +122,30 @@ func calculateCloseness(requestedSeason, requestedEpisode, actualSeason, actualE
 
 func (d *NewInsaneTorrentDetails) Point(request SearchRequest, languaes, resolutions []string) (point int) {
 	languages := d.Languages()
+
+	foundLang := false
 	for index, language := range languages {
 		if slices.Contains(languages, language) {
+			foundLang = true
 			point += len(languages) - index
 		}
 	}
+	// penelize for unknown languages
+	if !foundLang {
+		point -= 1
+	}
 
+	foundResolution := false
 	for index, resolution := range resolutions {
 		if strings.EqualFold(d.Resolition(), resolution) {
+			foundResolution = true
 			point += len(resolutions) - index
 		}
 	}
+	// penelize for unknown resolution
+	if !foundResolution {
+		point -= 1
+    }
 
 	// Add point based on good season and episode
 	season, episode := d.SeasonAndEpisode()
