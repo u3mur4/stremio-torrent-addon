@@ -1,0 +1,12 @@
+[Unit]
+Description=Stremio Addon for downloading torrent from any torrent site.
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/stremio-torrent-addon --config stremio-torrent-config.yaml
+Restart=always
+RestartSec=5s
+RuntimeMaxSec=86400
+
+[Install]
+WantedBy=multi-user.target
