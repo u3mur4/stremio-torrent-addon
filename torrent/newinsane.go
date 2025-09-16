@@ -653,6 +653,6 @@ func NewNewInsaneSite(username, password string, languages, resolutions []string
 		Languages:   languages,
 		Resolutions: resolutions,
 		siteUrl:     sireUrl,
-		jarCache:    NewFileCache("/tmp", time.Hour*24),
+		jarCache:    NewFileCache("/tmp", time.Hour*6),
 	}
 }
