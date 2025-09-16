@@ -93,39 +93,50 @@ func (d *NewInsaneTorrentDetails) ToResult(request SearchRequest) SearchResult {
 	}
 }
 
-func (d *NewInsaneTorrentDetails) SeasonAndEpisode() (int, int) {
-	return parseSeasonAndEpisode(d.ReleaseName)
+func (d *NewInsaneTorrentDetails) SeasonAndEpisode() ([]int, int) {
+	return parseSeasonsAndEpisode(d.ReleaseName)
 }
 
 // CalculateCloseness returns a score representing how close the given season and episode
 // are to the requested season and episode. Higher scores mean closer matches.
-func calculateCloseness(requestedSeason, requestedEpisode, actualSeason, actualEpisode int) int {
+func calculateCloseness(requestedSeason, requestedEpisode int, actualSeasons []int, actualEpisode int) int {
 
 	abs := func(a int) int {
 		return int(math.Abs(float64(a)))
 	}
 
-	// Calculate the absolute difference between requested and actual seasons
-	seasonDifference := abs(requestedSeason - actualSeason)
+	// Initialize the best score to a low value
+	bestScore := -1
 
-	// Calculate the absolute difference between requested and actual episodes
-	episodeDifference := abs(requestedEpisode - actualEpisode)
+	// Iterate over the actualSeasons array to calculate the score for each season
+	for _, actualSeason := range actualSeasons {
+		// Calculate the absolute difference between requested and actual seasons
+		seasonDifference := abs(requestedSeason - actualSeason)
 
-	// Calculate the closeness score
-	// You can adjust the base value and the factors to fit your requirements
-	baseScore := 10    // Base score for a perfect match
-	seasonWeight := 2  // Weight for season difference
-	episodeWeight := 1 // Weight for episode difference
+		// Calculate the absolute difference between requested and actual episodes
+		episodeDifference := abs(requestedEpisode - actualEpisode)
 
-	// Calculate the score based on differences
-	score := baseScore - (seasonDifference * seasonWeight) - (episodeDifference * episodeWeight)
+		// Base scoring logic
+		baseScore := 10    // Base score for a perfect match
+		seasonWeight := 2  // Weight for season difference
+		episodeWeight := 1 // Weight for episode difference
 
-	// Ensure the score is not negative
-	if score < 0 {
-		score = 0
+		// Calculate the score based on differences
+		score := baseScore - (seasonDifference * seasonWeight) - (episodeDifference * episodeWeight)
+
+		// Ensure the score is not negative
+		if score < 0 {
+			score = 0
+		}
+
+		// Keep track of the best score
+		if score > bestScore {
+			bestScore = score
+		}
 	}
 
-	return score
+	// Return the best score (highest closeness score across all actual seasons)
+	return bestScore
 }
 
 func (d *NewInsaneTorrentDetails) Point(request SearchRequest, languages, resolutions []string) (point int) {
@@ -156,9 +167,9 @@ func (d *NewInsaneTorrentDetails) Point(request SearchRequest, languages, resolu
 	}
 
 	// Add point based on good season and episode
-	season, episode := d.SeasonAndEpisode()
-	if season != 0 && episode != 0 {
-		point += calculateCloseness(request.Season, request.Episode, season, episode)
+	seasons, episode := d.SeasonAndEpisode()
+	if len(seasons) > 0 && episode != 0 {
+		point += calculateCloseness(request.Season, request.Episode, seasons, episode)
 	}
 
 	// Normalize and add points based on size
@@ -208,8 +219,8 @@ func (d *NewInsaneTorrentDetails) FileId(requestSeason, requestEpisode int) int 
 	bestIndex := 0
 	bestPoint := 0
 	for index, file := range d.FileList {
-		season, episode := parseSeasonAndEpisode(file.Name)
-		point := calculateCloseness(requestSeason, requestEpisode, season, episode)
+		seasons, episode := parseSeasonsAndEpisode(file.Name)
+		point := calculateCloseness(requestSeason, requestEpisode, seasons, episode)
 		if point > bestPoint {
 			bestIndex = index
 			bestPoint = point
@@ -437,8 +448,8 @@ func (s *NewInsaneSite) searchImdb(request SearchRequest) []NewInsaneTorrentDeta
 	// remove wrong season and episodes from results
 	filteredResults := []NewInsaneTorrentDetails{}
 	for _, result := range results {
-		season, episode := result.SeasonAndEpisode()
-		if request.Season > 0 && season != request.Season {
+		seasons, episode := result.SeasonAndEpisode()
+		if request.Season > 0 && !slices.Contains(seasons, request.Season) {
 			continue
 		}
 		if request.Episode > 0 && episode > 0 && episode != request.Episode {

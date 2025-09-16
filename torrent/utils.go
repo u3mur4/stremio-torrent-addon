@@ -83,28 +83,46 @@ func parseSizeString(bytes string) (int64, error) {
 	return int64(bytesValue), nil
 }
 
-func parseSeasonAndEpisode(filename string) (int, int) {
-	// Compile the regex
-	re := regexp.MustCompile(`[Ss](\d{2})(?:[Ee](\d{2}))?`)
+func parseSeasonsAndEpisode(filename string) ([]int, int) {
+	// Compile the regex to match a single season or a season range
+	re := regexp.MustCompile(`[Ss](\d{2})(?:-[Ss](\d{2}))?(?:[Ee](\d{2}))?`)
 	matches := re.FindStringSubmatch(filename)
 
 	if len(matches) > 0 {
-		season, err := strconv.Atoi(matches[1])
+		// Initialize a list to hold one or more seasons
+		var seasons []int
+
+		// Parse the first season
+		startSeason, err := strconv.Atoi(matches[1])
 		if err != nil {
-			logrus.WithError(err).Error("Failed to convert season to int")
+			logrus.WithError(err).Error("Failed to convert start season to int")
+		}
+		seasons = append(seasons, startSeason)
+
+		// Check if a range of seasons exists (S01-S04)
+		if matches[2] != "" {
+			endSeason, err := strconv.Atoi(matches[2])
+			if err != nil {
+				logrus.WithError(err).Error("Failed to convert end season to int")
+			}
+			// Add all seasons in the range to the list
+			for season := startSeason + 1; season <= endSeason; season++ {
+				seasons = append(seasons, season)
+			}
 		}
 
+		// Default episode to 0 if it's not found
 		episode := 0
-		if len(matches) > 2 && matches[2] != "" {
-			episode, err = strconv.Atoi(matches[2])
+		if len(matches) > 3 && matches[3] != "" {
+			episode, err = strconv.Atoi(matches[3])
 			if err != nil {
-				// Handle conversion error for episode
 				logrus.WithError(err).Error("Failed to convert episode to int")
 			}
 		}
 
-		return season, episode
+		return seasons, episode
 	}
 
-	return 0, 0
+	// Return empty seasons and episode 0 if no match is found
+	return []int{}, 0
 }
