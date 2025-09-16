@@ -437,8 +437,8 @@ func (s *NewInsaneSite) searchImdb(request SearchRequest) []NewInsaneTorrentDeta
 	// remove wrong season and episodes from results
 	filteredResults := []NewInsaneTorrentDetails{}
 	for _, result := range results {
-		Season, episode := result.SeasonAndEpisode()
-		if request.Season > 0 && Season != request.Season {
+		season, episode := result.SeasonAndEpisode()
+		if request.Season > 0 && season != request.Season {
 			continue
 		}
 		if request.Episode > 0 && episode > 0 && episode != request.Episode {
