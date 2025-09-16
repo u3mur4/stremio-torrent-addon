@@ -121,7 +121,7 @@ func (fc *FileCache) cacheAndReturnResult(key string, fetcher func() (io.Reader,
 	filePath := filepath.Join(fc.cacheDir, key)
 	file, err := os.Create(filePath)
 	if err != nil {
-		return "", nil
+		return "", err
 	}
 	defer file.Close()
 
