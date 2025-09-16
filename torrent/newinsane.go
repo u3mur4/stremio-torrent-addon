@@ -59,6 +59,8 @@ type NewInsaneTorrentDetails struct {
 	Seeders     string
 	Leechers    string
 	FileList    []FilenameWithSize
+
+	point int
 }
 
 func (d *NewInsaneTorrentDetails) ToResult(request SearchRequest) SearchResult {
@@ -77,6 +79,12 @@ func (d *NewInsaneTorrentDetails) ToResult(request SearchRequest) SearchResult {
 	description.WriteString(d.Size)
 	description.WriteString("\n")
 	description.WriteString(d.ReleaseName)
+	// for debugging
+	// if d.point != 0 {
+	// 	description.WriteString("\n")
+	// 	description.WriteString("Point: ")
+	// 	description.WriteString(fmt.Sprintf("%d", d.point))
+	// }
 
 	return SearchResult{
 		Id:          d.TorrentID,
@@ -120,12 +128,11 @@ func calculateCloseness(requestedSeason, requestedEpisode, actualSeason, actualE
 	return score
 }
 
-func (d *NewInsaneTorrentDetails) Point(request SearchRequest, languaes, resolutions []string) (point int) {
-	languages := d.Languages()
-
+func (d *NewInsaneTorrentDetails) Point(request SearchRequest, languages, resolutions []string) (point int) {
+	torrentLanguages := d.Languages()
 	foundLang := false
 	for index, language := range languages {
-		if slices.Contains(languages, language) {
+		if slices.Contains(torrentLanguages, language) {
 			foundLang = true
 			point += len(languages) - index
 		}
@@ -135,9 +142,10 @@ func (d *NewInsaneTorrentDetails) Point(request SearchRequest, languaes, resolut
 		point -= 1
 	}
 
+	torrentResolion := d.Resolition()
 	foundResolution := false
 	for index, resolution := range resolutions {
-		if strings.EqualFold(d.Resolition(), resolution) {
+		if strings.EqualFold(torrentResolion, resolution) {
 			foundResolution = true
 			point += len(resolutions) - index
 		}
@@ -145,7 +153,7 @@ func (d *NewInsaneTorrentDetails) Point(request SearchRequest, languaes, resolut
 	// penelize for unknown resolution
 	if !foundResolution {
 		point -= 1
-    }
+	}
 
 	// Add point based on good season and episode
 	season, episode := d.SeasonAndEpisode()
@@ -173,6 +181,7 @@ func (d *NewInsaneTorrentDetails) Point(request SearchRequest, languaes, resolut
 		point += int(normalizedSize / 2)
 	}
 
+	d.point = point
 	return
 }
 
@@ -395,7 +404,8 @@ func (s *NewInsaneSite) Search(request SearchRequest) []SearchResult {
 
 	sorter := NewPointBasedSorter[SearchResult]()
 	for _, detail := range details {
-		sorter.Append(detail.ToResult(request), detail.Point(request, s.Languages, s.Resolutions))
+		point := detail.Point(request, s.Languages, s.Resolutions)
+		sorter.Append(detail.ToResult(request), point)
 	}
 
 	return sorter.Sort()
