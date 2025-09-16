@@ -452,6 +452,10 @@ func (s *NewInsaneSite) searchImdb(request SearchRequest) []NewInsaneTorrentDeta
 	}
 
 	body, err := s.makeAuthenticatedRequest(req)
+	if err != nil {
+		logrus.WithError(err).Warn("cannot send search request")
+		return []NewInsaneTorrentDetails{}
+	}
 	defer body.Close()
 
 	results := s.parseSearchResult(body)
