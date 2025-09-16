@@ -140,13 +140,13 @@ func streamReader(c *gin.Context, r io.Reader, contentType string, start, end in
 	c.Status(http.StatusPartialContent)
 
 	if seeker, ok := r.(io.Seeker); ok {
-    	_, err := seeker.Seek(start, io.SeekStart)
-    	if err != nil {
-        	logrus.WithField("seek", start).WithError(err).Error("failed to seek")
-        	c.JSON(500, gin.H{"error": "failed to seek"})
-        	return
-    	}
-    	logrus.WithField("seek", start).Debug("seek successful")
+		_, err := seeker.Seek(start, io.SeekStart)
+		if err != nil {
+			logrus.WithField("seek", start).WithError(err).Error("failed to seek")
+			c.JSON(500, gin.H{"error": "failed to seek"})
+			return
+		}
+		logrus.WithField("seek", start).Debug("seek successful")
 	}
 
 	c.Stream(func(w io.Writer) bool {
@@ -242,7 +242,7 @@ func (a *AddonServer) Router() *gin.Engine {
 		file := tr.Files()[fileID]
 
 		c.Header("Content-Length", fmt.Sprintf("%d", file.Length()))
-		c.Header("Content-Type", getContentTypeFromExtension(file.DisplayPath())) // Adjust MIME type if needed
+		c.Header("Content-Type", torrent.GetContentTypeFromExtension(file.DisplayPath())) // Adjust MIME type if needed
 	})
 
 	engine.GET("/:site/play/:torrent_id/:file_id", func(c *gin.Context) {
@@ -271,7 +271,7 @@ func (a *AddonServer) Router() *gin.Engine {
 		// Get the file from the torrent
 		file := tr.Files()[fileID]
 
-		contentType := getContentTypeFromExtension(file.DisplayPath())
+		contentType := torrent.GetContentTypeFromExtension(file.DisplayPath())
 
 		localFilePath := path.Join(a.config.DownloadDir, file.Path())
 		fileLength := file.Length()
@@ -335,7 +335,7 @@ func NewAddonServerFromConfig(configPath string) (*AddonServer, error) {
 	if err != nil {
 		logrus.WithError(err).Warn("cannot delete old torrent")
 	}
-	
+
 	err = server.LoadTorrents()
 	if err != nil {
 		logrus.WithError(err).Warn("cannot load torrents")

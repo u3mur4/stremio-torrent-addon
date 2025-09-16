@@ -100,51 +100,51 @@ func (d *NewInsaneTorrentDetails) SeasonAndEpisode() ([]int, []int) {
 // CalculateCloseness returns a score representing how close the given season and episode
 // are to the requested season and episode. Higher scores mean closer matches.
 func calculateCloseness(requestedSeason, requestedEpisode int, actualSeasons []int, actualEpisodes []int) int {
-    abs := func(a int) int {
-        return int(math.Abs(float64(a)))
-    }
+	abs := func(a int) int {
+		return int(math.Abs(float64(a)))
+	}
 
-    // Initialize the best score to a low value
-    bestScore := -1
+	// Initialize the best score to a low value
+	bestScore := -1
 
-    // Iterate over the actualSeasons array to calculate the score for each season
-    for _, actualSeason := range actualSeasons {
-        // Calculate the absolute difference between requested and actual seasons
-        seasonDifference := abs(requestedSeason - actualSeason)
+	// Iterate over the actualSeasons array to calculate the score for each season
+	for _, actualSeason := range actualSeasons {
+		// Calculate the absolute difference between requested and actual seasons
+		seasonDifference := abs(requestedSeason - actualSeason)
 
-        // Find the closest episode in the actualEpisodes slice for this season
-        closestEpisodeDifference := math.MaxInt32
-        for j, actualEpisode := range actualEpisodes {
-            if j >= len(actualSeasons) || actualSeasons[j] != actualSeason {
-                continue // Skip episodes that don't belong to the current season
-            }
-            episodeDifference := abs(requestedEpisode - actualEpisode)
-            if episodeDifference < closestEpisodeDifference {
-                closestEpisodeDifference = episodeDifference
-            }
-        }
+		// Find the closest episode in the actualEpisodes slice for this season
+		closestEpisodeDifference := math.MaxInt32
+		for j, actualEpisode := range actualEpisodes {
+			if j >= len(actualSeasons) || actualSeasons[j] != actualSeason {
+				continue // Skip episodes that don't belong to the current season
+			}
+			episodeDifference := abs(requestedEpisode - actualEpisode)
+			if episodeDifference < closestEpisodeDifference {
+				closestEpisodeDifference = episodeDifference
+			}
+		}
 
-        // Base scoring logic
-        baseScore := 10 // Base score for a perfect match
-        seasonWeight := 2 // Weight for season difference
-        episodeWeight := 1 // Weight for episode difference
+		// Base scoring logic
+		baseScore := 10    // Base score for a perfect match
+		seasonWeight := 2  // Weight for season difference
+		episodeWeight := 1 // Weight for episode difference
 
-        // Calculate the score based on differences
-        score := baseScore - (seasonDifference * seasonWeight) - (closestEpisodeDifference * episodeWeight)
+		// Calculate the score based on differences
+		score := baseScore - (seasonDifference * seasonWeight) - (closestEpisodeDifference * episodeWeight)
 
-        // Ensure the score is not negative
-        if score < 0 {
-            score = 0
-        }
+		// Ensure the score is not negative
+		if score < 0 {
+			score = 0
+		}
 
-        // Keep track of the best score
-        if score > bestScore {
-            bestScore = score
-        }
-    }
+		// Keep track of the best score
+		if score > bestScore {
+			bestScore = score
+		}
+	}
 
-    // Return the best score (highest closeness score across all actual seasons)
-    return bestScore
+	// Return the best score (highest closeness score across all actual seasons)
+	return bestScore
 }
 
 func (d *NewInsaneTorrentDetails) Point(request SearchRequest, languages, resolutions []string) (point int) {
@@ -230,6 +230,11 @@ func (d *NewInsaneTorrentDetails) FileId(requestSeason, requestEpisode int) int 
 		if point > bestPoint {
 			bestIndex = index
 			bestPoint = point
+		}
+
+		contentType := GetContentTypeFromExtension(file.Name)
+		if strings.HasPrefix(contentType, "video") {
+			point += 1
 		}
 	}
 
