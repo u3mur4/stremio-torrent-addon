@@ -3,6 +3,7 @@ package torrent
 import (
 	"fmt"
 	"math"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -83,46 +84,90 @@ func parseSizeString(bytes string) (int64, error) {
 	return int64(bytesValue), nil
 }
 
-func parseSeasonsAndEpisode(filename string) ([]int, int) {
-	// Compile the regex to match a single season or a season range
-	re := regexp.MustCompile(`[Ss](\d{2})(?:-[Ss](\d{2}))?(?:[Ee](\d{2}))?`)
-	matches := re.FindStringSubmatch(filename)
-
-	if len(matches) > 0 {
-		// Initialize a list to hold one or more seasons
-		var seasons []int
-
-		// Parse the first season
-		startSeason, err := strconv.Atoi(matches[1])
-		if err != nil {
-			logrus.WithError(err).Error("Failed to convert start season to int")
-		}
-		seasons = append(seasons, startSeason)
-
-		// Check if a range of seasons exists (S01-S04)
-		if matches[2] != "" {
-			endSeason, err := strconv.Atoi(matches[2])
-			if err != nil {
-				logrus.WithError(err).Error("Failed to convert end season to int")
-			}
-			// Add all seasons in the range to the list
-			for season := startSeason + 1; season <= endSeason; season++ {
-				seasons = append(seasons, season)
-			}
-		}
-
-		// Default episode to 0 if it's not found
-		episode := 0
-		if len(matches) > 3 && matches[3] != "" {
-			episode, err = strconv.Atoi(matches[3])
-			if err != nil {
-				logrus.WithError(err).Error("Failed to convert episode to int")
-			}
-		}
-
-		return seasons, episode
+// Helper function to convert a map to a slice with a full range of numbers
+func mapToFullRange(set map[int]bool) []int {
+	if len(set) == 0 {
+		return []int{}
 	}
 
-	// Return empty seasons and episode 0 if no match is found
-	return []int{}, 0
+	// Find the minimum and maximum values
+	min := int(^uint(0) >> 1) // Initialize to max int value
+	max := -min               // Initialize to min int value
+
+	for key := range set {
+		if key < min {
+			min = key
+		}
+		if key > max {
+			max = key
+		}
+	}
+
+	// Generate a slice containing all values from min to max
+	var result []int
+	for i := min; i <= max; i++ {
+		result = append(result, i)
+	}
+
+	return result
+}
+
+func parseSeasonsAndEpisodes(filePath string) ([]int, []int) {
+	// Extract the actual filename from the file path
+	filename := filepath.Base(filePath)
+
+	// Compile the regex to match seasons and episodes with optional ranges
+	re := regexp.MustCompile(`(?:[Ss](\d{2})(?:-(\d{2}))?)|(?:[Ee](\d{2})(?:-(\d{2}))?)`)
+	matches := re.FindAllStringSubmatch(filename, -1)
+
+	// Maps to store unique seasons and episodes (acting as sets)
+	seasonSet := make(map[int]bool)
+	episodeSet := make(map[int]bool)
+
+	for _, match := range matches {
+		// If the match is for a season (S{number} or S{number}-S{number})
+		if len(match[1]) > 0 {
+			startSeason, err := strconv.Atoi(match[1])
+			if err != nil {
+				logrus.WithError(err).Error("Failed to convert start season to int")
+			}
+			seasonSet[startSeason] = true
+
+			if len(match[2]) > 0 {
+				endSeason, err := strconv.Atoi(match[2])
+				if err != nil {
+					logrus.WithError(err).Error("Failed to convert end season to int")
+				}
+				for season := startSeason + 1; season <= endSeason; season++ {
+					seasonSet[season] = true
+				}
+			}
+		}
+
+		// If the match is for an episode (E{number} or E{number}-E{number})
+		if len(match[3]) > 0 {
+			startEpisode, err := strconv.Atoi(match[3])
+			if err != nil {
+				logrus.WithError(err).Error("Failed to convert start episode to int")
+			}
+			episodeSet[startEpisode] = true
+
+			if len(match[4]) > 0 {
+				endEpisode, err := strconv.Atoi(match[4])
+				if err != nil {
+					logrus.WithError(err).Error("Failed to convert end episode to int")
+				}
+				for episode := startEpisode + 1; episode <= endEpisode; episode++ {
+					episodeSet[episode] = true
+				}
+			}
+		}
+	}
+
+	// Convert the sets to slices with full ranges
+	seasons := mapToFullRange(seasonSet)
+	episodes := mapToFullRange(episodeSet)
+
+	// Return the parsed seasons and episodes
+	return seasons, episodes
 }
