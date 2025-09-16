@@ -35,8 +35,8 @@ func (c *Config) TorrentServer() (*TorrentServer, error) {
 	return NewTorrentServer(c.DownloadDir, c.TorrentsDir)
 }
 
-func LoadConfig() (*Config, error) {
-	f, err := os.ReadFile("config.yaml")
+func LoadConfig(configPath string) (*Config, error) {
+	f, err := os.ReadFile(configPath)
 	if err != nil {
 		return nil, err
 	}

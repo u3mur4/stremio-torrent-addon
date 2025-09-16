@@ -313,8 +313,8 @@ func (a *AddonServer) Router() *gin.Engine {
 	return engine
 }
 
-func NewAddonServerFromConfig() (*AddonServer, error) {
-	config, err := LoadConfig()
+func NewAddonServerFromConfig(configPath string) (*AddonServer, error) {
+	config, err := LoadConfig(configPath)
 	if err != nil {
 		return nil, err
 	}
