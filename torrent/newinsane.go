@@ -74,7 +74,7 @@ func (d *NewInsaneTorrentDetails) ToResult(request SearchRequest) SearchResult {
 	description := strings.Builder{}
 	description.WriteString(strings.Join(emojis, " "))
 	description.WriteString(" | ")
-	description.WriteString(d.Resolition())
+	description.WriteString(d.Resolution())
 	description.WriteString(" | ")
 	description.WriteString(d.Size)
 	description.WriteString("\n")
@@ -156,20 +156,20 @@ func (d *NewInsaneTorrentDetails) Point(request SearchRequest, languages, resolu
 			point += len(languages) - index
 		}
 	}
-	// penelize for unknown languages
+	// penalize for unknown languages
 	if !foundLang {
 		point -= 1
 	}
 
-	torrentResolion := d.Resolition()
+	torrentResolution := d.Resolution()
 	foundResolution := false
 	for index, resolution := range resolutions {
-		if strings.EqualFold(torrentResolion, resolution) {
+		if strings.EqualFold(torrentResolution, resolution) {
 			foundResolution = true
 			point += len(resolutions) - index
 		}
 	}
-	// penelize for unknown resolution
+	// penalize for unknown resolution
 	if !foundResolution {
 		point -= 1
 	}
@@ -205,7 +205,7 @@ func (d *NewInsaneTorrentDetails) Point(request SearchRequest, languages, resolu
 func (d *NewInsaneTorrentDetails) FileId(requestSeason, requestEpisode int) int {
 	if requestSeason == 0 {
 		// find the largest file
-		largerstIndex := 0
+		largestIndex := 0
 		largestSize := int64(0)
 		for index, file := range d.FileList {
 			size, err := file.SizeInBytes()
@@ -214,11 +214,11 @@ func (d *NewInsaneTorrentDetails) FileId(requestSeason, requestEpisode int) int 
 				continue
 			}
 			if size > largestSize {
-				largerstIndex = index
+				largestIndex = index
 				largestSize = size
 			}
 		}
-		return largerstIndex
+		return largestIndex
 	}
 
 	// find the closest file based on season and episode
@@ -241,7 +241,7 @@ func (d *NewInsaneTorrentDetails) FileId(requestSeason, requestEpisode int) int 
 	return bestIndex
 }
 
-func (d *NewInsaneTorrentDetails) Resolition() string {
+func (d *NewInsaneTorrentDetails) Resolution() string {
 	// Regular expression to match the resolution patterns
 	re := regexp.MustCompile(`(?i)(2160P|1080P|720P|576P|540P|480P)`)
 
