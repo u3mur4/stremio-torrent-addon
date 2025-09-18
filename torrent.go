@@ -158,7 +158,11 @@ func (s *TorrentServer) LoadTorrents() error {
 			if err != nil {
 				retErr = err
 			}
-			s.AddTorrent(f.Name(), torrentPath, true)
+			_, err = s.AddTorrent(f.Name(), torrentPath, true)
+			if err != nil {
+				logrus.WithError(err).WithField("name", file.Name()).Warn("failed to load torrent")
+			}
+			
 		}
 	}
 

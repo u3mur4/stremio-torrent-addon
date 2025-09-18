@@ -342,6 +342,9 @@ func (s *NewInsaneSite) Torrent(id string) (io.Reader, error) {
 	}
 
 	body, err := s.makeAuthenticatedRequest(req)
+	if err != nil {
+		return nil, err
+	}
 	defer body.Close()
 
 	data, err := io.ReadAll(body)
@@ -521,6 +524,9 @@ func (s *NewInsaneSite) populateFilelist(torrentId string) []FilenameWithSize {
 	}
 
 	body, err := s.makeAuthenticatedRequest(req)
+	if err != nil {
+		return []FilenameWithSize{}
+	}
 	defer body.Close()
 
 	return s.parseFilelist(body)

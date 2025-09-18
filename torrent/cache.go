@@ -101,7 +101,7 @@ func (fc *FileCache) Search(key string, fetcher func() (io.Reader, error)) (stri
 		modTime := fileInfo.ModTime()
 
 		// If the file is still valid, open and return it
-		if time.Now().Sub(modTime) < fc.expiration {
+		if time.Since(modTime) < fc.expiration {
 			logrus.Debug("cache hit")
 			return filePath, nil
 		}
