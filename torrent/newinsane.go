@@ -227,15 +227,17 @@ func (d *NewInsaneTorrentDetails) FileId(requestSeason, requestEpisode int) int 
 	for index, file := range d.FileList {
 		seasons, episodes := parseSeasonsAndEpisodes(file.Name)
 		point := calculateCloseness(requestSeason, requestEpisode, seasons, episodes)
-		if point > bestPoint {
-			bestIndex = index
-			bestPoint = point
-		}
 
 		contentType := GetContentTypeFromExtension(file.Name)
 		if strings.HasPrefix(contentType, "video") {
 			point += 1
 		}
+
+		if point > bestPoint {
+			bestIndex = index
+			bestPoint = point
+		}
+
 	}
 
 	return bestIndex
