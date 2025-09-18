@@ -1,4 +1,20 @@
-FROM debian:bullseye-slim
+# Stage 1: Build
+FROM golang:1.23 AS builder
+
+# Set working directory
+WORKDIR /app
+
+# Copy the project files
+COPY . .
+
+# Download dependencies
+RUN go mod download
+
+# Build the Go binary
+RUN GOOS=$TARGETOS GOARCH=$TARGETARCH go build -o stremio-torrent-addon .
+
+# Stage 2: Run
+FROM debian:bookworm-slim
 
 # Install CA certificates
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && \
@@ -7,11 +23,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 # Set working directory
 WORKDIR /app
 
-# Copy the prebuilt binary to the image
-COPY stremio-torrent-addon .
-
-# Make the binary executable
-RUN chmod +x ./stremio-torrent-addon
+# Copy the binary from the builder stage
+COPY --from=builder /app/stremio-torrent-addon .
 
 # Expose necessary ports
 EXPOSE 52002 52002
