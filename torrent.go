@@ -27,6 +27,8 @@ func NewTorrentServer(download_dir, torrents_dir string) (*TorrentServer, error)
 	// config.Debug = true
 	config.NoDHT = true
 	config.DisableWebseeds = true
+	config.ListenPort = 42069
+    config.UpnpID = "StremioTorrentClient" // Enables UPnP
 
 	client, err := torrent.NewClient(config)
 	if err != nil {
