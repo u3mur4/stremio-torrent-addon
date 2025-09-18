@@ -331,7 +331,7 @@ func NewAddonServerFromConfig(configPath string) (*AddonServer, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = server.DeleteOldTorrentWithData(time.Hour * 24 * 7)
+	err = server.DeleteOldTorrentWithData(time.Hour * 24 * 6)
 	if err != nil {
 		logrus.WithError(err).Warn("cannot delete old torrent")
 	}
