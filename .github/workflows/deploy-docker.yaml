@@ -24,7 +24,7 @@ jobs:
         with:
           registry: gitea.morix.site
           username: ${{ gitea.actor }}
-          password: ${{ secrets.GITEA_TOKEN }} # Ensure this secret is set in Gitea repo/org settings
+          password: ${{ secrets.REGISTRY_TOKEN }} # Ensure this secret is set in Gitea repo/org settings
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v6
