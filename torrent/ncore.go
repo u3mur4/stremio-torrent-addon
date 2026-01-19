@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"math/rand"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -205,17 +206,24 @@ func (s *NCoreSite) searchNcore(request SearchRequest) []NCoreTorrentDetails {
 	}
 
 	query.Set("tipus", "all_own") // Search in all own types
-	query.Set("miszerint", "seeders")
-	query.Set("hogyan", "DESC")
+	// Randomize click coordinates to mimic human behavior
+	query.Set("submit.x", strconv.Itoa(rand.Intn(30)+5))
+	query.Set("submit.y", strconv.Itoa(rand.Intn(15)+5))
+	query.Set("tags", "")
+
+	// Don't set miszerint/hogyan as they were not in the captured log for POST request
+	// query.Set("miszerint", "seeders")
+	// query.Set("hogyan", "DESC")
 
 	searchUrl := s.siteUrl.JoinPath("torrents.php")
-	searchUrl.RawQuery = query.Encode()
+	// For POST, we don't put params in URL
 
-	req, err := http.NewRequest("GET", searchUrl.String(), nil)
+	req, err := http.NewRequest("POST", searchUrl.String(), strings.NewReader(query.Encode()))
 	if err != nil {
 		logrus.WithError(err).Warn("cannot create ncore search request")
 		return []NCoreTorrentDetails{}
 	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 	body, err := s.makeAuthenticatedRequest(req)
 	if err != nil {
