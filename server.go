@@ -43,7 +43,7 @@ type StreamBehaviorHints struct {
 
 type Stream struct {
 	URL           string              `json:"url"`
-	Title         string              `json:"title"`
+	Title         string              `json:"description"`
 	BehaviorHints StreamBehaviorHints `json:"behaviorHints"`
 }
 
