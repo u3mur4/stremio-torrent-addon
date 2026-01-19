@@ -19,6 +19,9 @@ func (s *SiteConfig) TorrentSite() torrent.Site {
 	if s.Type == "newinsane" {
 		return torrent.NewNewInsaneSite(s.Username, s.Password, s.Languages, s.Resolutions)
 	}
+	if s.Type == "ncore" {
+		return torrent.NewNCoreSite(s.Username, s.Password, s.Languages, s.Resolutions)
+	}
 
 	panic("unknown site type")
 }
