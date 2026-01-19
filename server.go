@@ -68,7 +68,7 @@ func (a *AddonServer) Router() *gin.Engine {
 	engine := gin.Default()
 
 	engine.GET(":site/manifest.json", func(c *gin.Context) {
-		c.JSON(200, a.Manifest())
+		c.JSON(200, a.Manifest(c.Param("site")))
 	})
 
 	engine.GET(":site/stream/:type/:id", func(c *gin.Context) {
@@ -265,16 +265,16 @@ func NewAddonServerFromConfig(configPath string) (*AddonServer, error) {
 	return &AddonServer{manager: manager, server: server, config: config}, nil
 }
 
-func (a *AddonServer) Manifest() Manifest {
+func (a *AddonServer) Manifest(siteName string) Manifest {
 	return Manifest{
-		ID: "hunser92.torrent",
+		ID: fmt.Sprintf("torrent.%s", siteName),
 		BehaviorHints: ManifestBehaviorHints{
 			Adult:                 false,
 			Configurable:          false,
 			ConfigurationRequired: false,
 		},
 		Version:     "0.0.1",
-		Name:        "Torrent Seacher",
+		Name:        siteName,
 		Description: "Proxy for any torrent site.",
 		Catalogue:   []string{},
 		Resources:   []string{"stream"},
