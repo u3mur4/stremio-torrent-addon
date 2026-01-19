@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -316,16 +317,33 @@ func (a *AddonServer) Router() *gin.Engine {
 		torrents := a.server.ListTorrents()
 
 		type torrentInfo struct {
-			Name      string
-			Size      string
-			Progress  string
-			State     string
-			DownSpeed string
-			UpSpeed   string
+			Name              string
+			Size              string
+			Progress          string
+			State             string
+			DownSpeed         string
+			UpSpeed           string
+			TimeUntilDeletion string
+		}
+
+		siteExpirations := make(map[string]time.Duration)
+		for _, site := range a.config.Sites {
+			var expiration time.Duration
+			if site.Expiration != "" {
+				var err error
+				expiration, err = time.ParseDuration(site.Expiration)
+				if err != nil {
+					expiration = time.Hour * 24 * 7
+				}
+			} else {
+				expiration = time.Hour * 24 * 7
+			}
+			siteExpirations[site.Type] = expiration
 		}
 
 		infos := make([]torrentInfo, 0, len(torrents))
-		for _, tr := range torrents {
+		for _, item := range torrents {
+			tr := item.Torrent
 			info := torrentInfo{
 				Name: tr.Name(),
 			}
@@ -352,6 +370,33 @@ func (a *AddonServer) Router() *gin.Engine {
 			info.DownSpeed = formatBytes(downloaded)
 			info.UpSpeed = formatBytes(uploaded)
 
+			parts := strings.Split(item.Key, "_")
+			if len(parts) > 0 {
+				site := parts[0]
+				expiration := siteExpirations[site]
+				if expiration == 0 {
+					expiration = time.Hour * 24 * 7
+				}
+				if tr.Info() != nil {
+					torrentPath := filepath.Join(a.config.TorrentsDir, item.Key)
+					fileInfo, err := os.Stat(torrentPath)
+					if err == nil {
+						remaining := fileInfo.ModTime().Add(expiration).Sub(time.Now())
+						if remaining > 0 {
+							info.TimeUntilDeletion = formatDuration(remaining)
+						} else {
+							info.TimeUntilDeletion = "Expired"
+						}
+					} else {
+						info.TimeUntilDeletion = "N/A"
+					}
+				} else {
+					info.TimeUntilDeletion = "N/A"
+				}
+			} else {
+				info.TimeUntilDeletion = "N/A"
+			}
+
 			infos = append(infos, info)
 		}
 
@@ -377,6 +422,7 @@ func (a *AddonServer) Router() *gin.Engine {
 			<th>State</th>
 			<th>Downloaded</th>
 			<th>Uploaded</th>
+			<th>Time Until Deletion</th>
 		</tr>
 `
 
@@ -388,8 +434,9 @@ func (a *AddonServer) Router() *gin.Engine {
 			<td>%s</td>
 			<td>%s</td>
 			<td>%s</td>
+			<td>%s</td>
 		</tr>
-`, info.Name, info.Size, info.Progress, info.State, info.DownSpeed, info.UpSpeed)
+`, info.Name, info.Size, info.Progress, info.State, info.DownSpeed, info.UpSpeed, info.TimeUntilDeletion)
 		}
 
 		html += `	</table>
@@ -418,6 +465,23 @@ func formatBytes(bytes int64) string {
 	return fmt.Sprintf("%.1f %cB", float64(bytes)/float64(div), "KMGTPE"[exp])
 }
 
+func formatDuration(d time.Duration) string {
+	if d < 0 {
+		return "Expired"
+	}
+	days := d / (time.Hour * 24)
+	hours := (d % (time.Hour * 24)) / time.Hour
+	minutes := (d % time.Hour) / time.Minute
+
+	if days > 0 {
+		return fmt.Sprintf("%dd %dh", days, hours)
+	}
+	if hours > 0 {
+		return fmt.Sprintf("%dh %dm", hours, minutes)
+	}
+	return fmt.Sprintf("%dm", minutes)
+}
+
 func NewAddonServerFromConfig(configPath string) (*AddonServer, error) {
 	config, err := LoadConfig(configPath)
 	if err != nil {
@@ -436,7 +500,7 @@ func NewAddonServerFromConfig(configPath string) (*AddonServer, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = server.DeleteOldTorrentWithData(time.Hour * 24 * 6)
+	err = server.DeleteOldTorrentWithData(config.Sites)
 	if err != nil {
 		logrus.WithError(err).Warn("cannot delete old torrent")
 	}
@@ -446,7 +510,22 @@ func NewAddonServerFromConfig(configPath string) (*AddonServer, error) {
 		logrus.WithError(err).Warn("cannot load torrents")
 	}
 
-	manager := torrent.NewManager(config.TorrentsDir)
+	siteExpirations := make(map[string]time.Duration)
+	for _, site := range config.Sites {
+		var expiration time.Duration
+		if site.Expiration != "" {
+			expiration, err = time.ParseDuration(site.Expiration)
+			if err != nil {
+				logrus.WithError(err).WithField("expiration", site.Expiration).Warn("invalid expiration duration, using default")
+				expiration = time.Hour * 24 * 7
+			}
+		} else {
+			expiration = time.Hour * 24 * 7
+		}
+		siteExpirations[site.Type] = expiration
+	}
+
+	manager := torrent.NewManager(config.TorrentsDir, siteExpirations)
 	for _, site := range config.Sites {
 		manager.Register(site.Type, site.TorrentSite())
 	}

@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -44,7 +45,7 @@ func NewTorrentServer(download_dir, torrents_dir string) (*TorrentServer, error)
 		torrents_dir:      torrents_dir,
 		downloads_dir:     download_dir,
 		torrentsCache:     map[string]*torrent.Torrent{},
-		torrentsFileCache: mytorrent.NewFileCache(torrents_dir, time.Hour*24*7*4),
+		torrentsFileCache: mytorrent.NewFileCache(torrents_dir),
 		pausedTorrents:    map[string]int{},
 		activeStreams:     map[string]int{},
 	}, nil
@@ -58,15 +59,23 @@ func (s *TorrentServer) GetTorrent(key string) (*torrent.Torrent, error) {
 	return nil, fmt.Errorf("torrent %s not found", key)
 }
 
-func (s *TorrentServer) ListTorrents() []*torrent.Torrent {
+type TorrentInfoItem struct {
+	Key     string
+	Torrent *torrent.Torrent
+}
+
+func (s *TorrentServer) ListTorrents() []TorrentInfoItem {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	torrents := make([]*torrent.Torrent, 0, len(s.torrentsCache))
-	for _, tr := range s.torrentsCache {
-		torrents = append(torrents, tr)
+	items := make([]TorrentInfoItem, 0, len(s.torrentsCache))
+	for key, tr := range s.torrentsCache {
+		items = append(items, TorrentInfoItem{
+			Key:     key,
+			Torrent: tr,
+		})
 	}
-	return torrents
+	return items
 }
 
 func (s *TorrentServer) AddTorrent(key string, torrentPath string, download bool) (*torrent.Torrent, error) {
@@ -87,28 +96,58 @@ func (s *TorrentServer) AddTorrent(key string, torrentPath string, download bool
 	return tr, nil
 }
 
-func (s *TorrentServer) DeleteOldTorrentWithData(expiration time.Duration) error {
-	// walk the torrents directory
+func (s *TorrentServer) DeleteOldTorrentWithData(sites []SiteConfig) error {
 	files, err := os.ReadDir(s.torrents_dir)
 	if err != nil {
 		return err
 	}
 
-	// Get the current time
-	now := time.Now()
+	siteExpirations := make(map[string]time.Duration)
+	for _, site := range sites {
+		var expiration time.Duration
+		if site.Expiration != "" {
+			expiration, err = time.ParseDuration(site.Expiration)
+			if err != nil {
+				logrus.WithError(err).WithField("expiration", site.Expiration).Warn("invalid expiration duration, using default")
+				expiration = time.Hour * 24 * 7
+			}
+		} else {
+			expiration = time.Hour * 24 * 7
+		}
+		siteExpirations[site.Type] = expiration
+	}
 
-	torrentsToDelete := []fs.DirEntry{}
+	now := time.Now()
+	torrentsToDelete := []struct {
+		entry      fs.DirEntry
+		site       string
+		expiration time.Duration
+	}{}
+
 	for _, file := range files {
-		// Get file info (which includes modification time)
 		info, err := file.Info()
 		if err != nil {
 			logrus.WithError(err).WithField("name", file.Name()).Warn("failed to get info for file")
 			continue
 		}
 
-		// Check if the file modification time + expiration duration is in the past
+		parts := strings.Split(file.Name(), "_")
+		if len(parts) < 1 {
+			continue
+		}
+		site := parts[0]
+
+		expiration, ok := siteExpirations[site]
+		if !ok {
+			expiration = time.Hour * 24 * 7
+		}
+
 		if now.Sub(info.ModTime()) > expiration {
-			torrentsToDelete = append(torrentsToDelete, file)
+			torrentsToDelete = append(torrentsToDelete, struct {
+				entry      fs.DirEntry
+				site       string
+				expiration time.Duration
+			}{entry: file, site: site, expiration: expiration})
 		}
 	}
 
@@ -127,8 +166,8 @@ func (s *TorrentServer) DeleteOldTorrentWithData(expiration time.Duration) error
 	defer tmpClient.Close()
 
 	var retErr error
-	for _, file := range torrentsToDelete {
-		// Get the full path of the file
+	for _, item := range torrentsToDelete {
+		file := item.entry
 		torrentPath := filepath.Join(s.torrents_dir, file.Name())
 
 		t, err := tmpClient.AddTorrentFromFile(torrentPath)
@@ -141,16 +180,14 @@ func (s *TorrentServer) DeleteOldTorrentWithData(expiration time.Duration) error
 
 		logrus.WithField("torrent", torrentPath).WithField("data", dataPath).Info("deleting old torrent and data")
 
-		// Remove the torrent file and any associated data
-		err = os.RemoveAll(torrentPath) // Remove the file or directory and its contents
+		err = os.RemoveAll(torrentPath)
 		if err != nil {
 			retErr = err
 			logrus.WithError(err).WithField("name", file.Name()).Warn("failed to delete file")
 			continue
 		}
 
-		// Remove the torrent file and any associated data
-		err = os.RemoveAll(dataPath) // Remove the file or directory and its contents
+		err = os.RemoveAll(dataPath)
 		if err != nil {
 			retErr = err
 			logrus.WithError(err).WithField("name", file.Name()).Warn("failed to delete file")

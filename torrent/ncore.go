@@ -58,7 +58,6 @@ func (d *NCoreTorrentDetails) ToResult() SearchResult {
 	description.WriteString(" L:")
 	description.WriteString(fmt.Sprintf("%d", d.Leechers))
 
-
 	return SearchResult{
 		Id:          d.TorrentID,
 		FileId:      d.TorrentID,
@@ -101,12 +100,12 @@ func NewNCoreSite(username, password string, languages, resolutions []string) Si
 		Languages:   languages,
 		Resolutions: resolutions,
 		siteUrl:     siteUrl,
-		jarCache:    NewFileCache("/tmp", time.Hour*6),
+		jarCache:    NewFileCache("/tmp"),
 	}
 }
 
 func (s *NCoreSite) Login() (*http.Client, error) {
-	cookiesPath, err := s.jarCache.Search("ncore.cookiejar", func() (io.Reader, error) {
+	cookiesPath, err := s.jarCache.Search("ncore.cookiejar", time.Hour*6, func() (io.Reader, error) {
 		jar, err := s.login()
 		if err != nil {
 			return nil, err

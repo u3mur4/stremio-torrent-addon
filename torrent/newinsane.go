@@ -223,7 +223,7 @@ type NewInsaneSite struct {
 }
 
 func (s *NewInsaneSite) Login() (*http.Client, error) {
-	cookiesPath, err := s.jarCache.Search("newinsane.cookiejar", func() (io.Reader, error) {
+	cookiesPath, err := s.jarCache.Search("newinsane.cookiejar", time.Hour*6, func() (io.Reader, error) {
 		jar, err := s.login()
 		if err != nil {
 			return nil, err
@@ -577,6 +577,6 @@ func NewNewInsaneSite(username, password string, languages, resolutions []string
 		Languages:   languages,
 		Resolutions: resolutions,
 		siteUrl:     sireUrl,
-		jarCache:    NewFileCache("/tmp", time.Hour*6),
+		jarCache:    NewFileCache("/tmp"),
 	}
 }

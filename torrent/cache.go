@@ -72,21 +72,18 @@ func (sc *MemoryCache[T]) Search(key string, fetcher func() T) T {
 
 // FileCache structure to manage disk-based caching
 type FileCache struct {
-	cacheDir   string
-	expiration time.Duration
-	mu         sync.Mutex
+	cacheDir string
+	mu       sync.Mutex
 }
 
-// NewFileCache initializes the FileCache with a cache directory and expiration duration
-func NewFileCache(cacheDir string, expiration time.Duration) *FileCache {
+func NewFileCache(cacheDir string) *FileCache {
 	return &FileCache{
-		cacheDir:   cacheDir,
-		expiration: expiration,
+		cacheDir: cacheDir,
 	}
 }
 
 // Search function that manages disk-based caching
-func (fc *FileCache) Search(key string, fetcher func() (io.Reader, error)) (string, error) {
+func (fc *FileCache) Search(key string, expiration time.Duration, fetcher func() (io.Reader, error)) (string, error) {
 	fc.mu.Lock()
 	defer fc.mu.Unlock()
 
@@ -101,7 +98,7 @@ func (fc *FileCache) Search(key string, fetcher func() (io.Reader, error)) (stri
 		modTime := fileInfo.ModTime()
 
 		// If the file is still valid, open and return it
-		if time.Since(modTime) < fc.expiration {
+		if time.Since(modTime) < expiration {
 			logrus.Debug("cache hit")
 			return filePath, nil
 		}

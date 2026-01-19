@@ -13,6 +13,7 @@ type SiteConfig struct {
 	Password    string   `yaml:"password"`
 	Languages   []string `yaml:"languages"`
 	Resolutions []string `yaml:"resolutions"`
+	Expiration  string   `yaml:"expiration"`
 }
 
 func (s *SiteConfig) TorrentSite() torrent.Site {

@@ -11,6 +11,8 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
+const DefaultExpiration = time.Hour * 24 * 7
+
 type SearchRequest struct {
 	Site        string
 	ImdbID      string
@@ -48,21 +50,31 @@ type Site interface {
 }
 
 type Manager struct {
-	sites        map[string]Site
-	searchCache  *MemoryCache[[]SearchResult]
-	torrentCache *FileCache
+	sites           map[string]Site
+	searchCache     *MemoryCache[[]SearchResult]
+	torrentCache    *FileCache
+	siteExpirations map[string]time.Duration
 }
 
-func NewManager(torrentsDir string) *Manager {
+func NewManager(torrentsDir string, siteExpirations map[string]time.Duration) *Manager {
 	return &Manager{
-		sites:        make(map[string]Site),
-		searchCache:  NewMemoryCache[[]SearchResult](),
-		torrentCache: NewFileCache(torrentsDir, time.Hour*24*7),
+		sites:           make(map[string]Site),
+		searchCache:     NewMemoryCache[[]SearchResult](),
+		torrentCache:    NewFileCache(torrentsDir),
+		siteExpirations: siteExpirations,
 	}
 }
 
 func (m *Manager) Register(name string, site Site) {
 	m.sites[name] = site
+}
+
+func (m *Manager) GetExpiration(site string) time.Duration {
+	expiration := m.siteExpirations[site]
+	if expiration == 0 {
+		return DefaultExpiration
+	}
+	return expiration
 }
 
 func (m *Manager) Search(site string, request SearchRequest) []SearchResult {
@@ -88,9 +100,12 @@ func (m *Manager) Torrent(site, id string, cache bool) (string, error) {
 	}
 
 	if cache {
-		// If not found in cache, proceed to load the torrent
+		expiration := m.siteExpirations[site]
+		if expiration == 0 {
+			expiration = DefaultExpiration
+		}
 		key := fmt.Sprintf("%s_%s", site, id)
-		return m.torrentCache.Search(key, func() (io.Reader, error) {
+		return m.torrentCache.Search(key, expiration, func() (io.Reader, error) {
 			return torrent_site.Torrent(id)
 		})
 	}
