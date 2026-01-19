@@ -11,8 +11,6 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-const DefaultExpiration = time.Hour * 24 * 7
-
 type SearchRequest struct {
 	Site        string
 	ImdbID      string

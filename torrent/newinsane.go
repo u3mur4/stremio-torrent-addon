@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -19,22 +18,11 @@ import (
 	"github.com/valyala/fastjson"
 )
 
-// Define a map to hold the category mappings
 var categoryMap = map[string]string{
-	"8":  "series_hun",
-	"40": "series_hun_hd",
-	"47": "series_hun_uhd",
-	"7":  "series_eng",
-	"39": "series_eng_hd",
-	"46": "series_eng_uhd",
-	"41": "film_hun_sd",
-	"27": "film_hun_hd",
-	"44": "film_hun_uhd",
-	"15": "film_hun_dvd_r",
-	"42": "film_eng_sd",
-	"25": "film_eng_hd",
-	"45": "film_eng_uhd",
-	"14": "film_eng_dvd_r",
+	"8": "series_hun", "40": "series_hun_hd", "47": "series_hun_uhd",
+	"7": "series_eng", "39": "series_eng_hd", "46": "series_eng_uhd",
+	"41": "film_hun_sd", "27": "film_hun_hd", "44": "film_hun_uhd", "15": "film_hun_dvd_r",
+	"42": "film_eng_sd", "25": "film_eng_hd", "45": "film_eng_uhd", "14": "film_eng_dvd_r",
 }
 
 type FilenameWithSize struct {
@@ -42,175 +30,101 @@ type FilenameWithSize struct {
 	Size string
 }
 
-func (f FilenameWithSize) SizeInBytes() (int64, error) {
-	return parseSizeString(f.Size)
-}
+func (f FilenameWithSize) SizeInBytes() (int64, error) { return parseSizeString(f.Size) }
 
 type NewInsaneTorrentDetails struct {
 	TorrentID   string
 	Category    string
 	ReleaseName string
-	DetailsURL  string
-	DownloadURL string
-	ImdbID      string
-	ImdbRating  int
 	Size        string
 	Seeders     string
 	Leechers    string
+	ImbdID      string
 	FileList    []FilenameWithSize
-
-	point int
 }
 
 func (d *NewInsaneTorrentDetails) ToResult(request SearchRequest) SearchResult {
-	languages := d.Languages()
-	emojis := []string{}
-	for _, language := range languages {
-		emoji := langToEmoji(language)
-		emojis = append(emojis, emoji)
-	}
-
-	description := strings.Builder{}
-	description.WriteString(strings.Join(emojis, " "))
-	description.WriteString(" | ")
-	description.WriteString(d.Resolution())
-	description.WriteString(" | ")
-	description.WriteString(d.Size)
-	description.WriteString("\n")
-	description.WriteString(d.ReleaseName)
-	// for debugging
-	// if d.point != 0 {
-	// 	description.WriteString("\n")
-	// 	description.WriteString("Point: ")
-	// 	description.WriteString(fmt.Sprintf("%d", d.point))
-	// }
-
 	return SearchResult{
 		Id:          d.TorrentID,
 		FileId:      fmt.Sprintf("%d", d.FileId(request.Season, request.Episode)),
-		Description: description.String(),
+		Description: BuildNewInsaneDescription(d.ReleaseName, d.Size, d.Languages(), d.Resolution(), d.Seeders),
 	}
+}
+
+func (d *NewInsaneTorrentDetails) Languages() []string {
+	result := make(map[string]bool)
+	for _, lang := range ParseLanguages(d.ReleaseName) {
+		result[lang] = true
+	}
+	if name, ok := categoryMap[d.Category]; ok {
+		if strings.Contains(name, "hun") {
+			result["hun"] = true
+		}
+		if strings.Contains(name, "eng") {
+			result["eng"] = true
+		}
+	}
+	keys := make([]string, 0, len(result))
+	for k := range result {
+		keys = append(keys, k)
+	}
+	return keys
+}
+
+func (d *NewInsaneTorrentDetails) Resolution() string {
+	if res := ParseResolution(d.ReleaseName); res != "" {
+		return res
+	}
+	if name, ok := categoryMap[d.Category]; ok {
+		switch {
+		case strings.Contains(name, "_uhd"):
+			return "2160P"
+		case strings.Contains(name, "_hd"):
+			return "1080P"
+		case strings.Contains(name, "_sd"):
+			return "720P"
+		}
+		return "480P"
+	}
+	return ""
 }
 
 func (d *NewInsaneTorrentDetails) SeasonAndEpisode() ([]int, []int) {
 	return parseSeasonsAndEpisodes(d.ReleaseName)
 }
 
-// calculateCloseness has been moved to scoring.go
+func (d *NewInsaneTorrentDetails) GetLanguages() []string              { return d.Languages() }
+func (d *NewInsaneTorrentDetails) GetResolution() string               { return d.Resolution() }
+func (d *NewInsaneTorrentDetails) GetSeasonAndEpisode() ([]int, []int) { return d.SeasonAndEpisode() }
+func (d *NewInsaneTorrentDetails) GetSize() (int64, error)             { return parseSizeString(d.Size) }
 
-// Implement Scorable interface
-func (d *NewInsaneTorrentDetails) GetLanguages() []string {
-	return d.Languages()
-}
-
-func (d *NewInsaneTorrentDetails) GetResolution() string {
-	return d.Resolution()
-}
-
-func (d *NewInsaneTorrentDetails) GetSeasonAndEpisode() ([]int, []int) {
-	return d.SeasonAndEpisode()
-}
-
-func (d *NewInsaneTorrentDetails) GetSize() (int64, error) {
-	return parseSizeString(d.Size)
-}
-
-func (d *NewInsaneTorrentDetails) Point(request SearchRequest, languages, resolutions []string) (point int) {
-	config := DefaultScoringConfig(languages, resolutions)
-	d.point = CalculateScore(d, request, config)
-	return d.point
+func (d *NewInsaneTorrentDetails) Point(request SearchRequest, languages, resolutions []string) int {
+	return CalculateScore(d, request, DefaultScoringConfig(languages, resolutions))
 }
 
 func (d *NewInsaneTorrentDetails) FileId(requestSeason, requestEpisode int) int {
 	if requestSeason == 0 {
-		// find the largest file
-		largestIndex := 0
-		largestSize := int64(0)
+		largestIndex, largestSize := 0, int64(0)
 		for index, file := range d.FileList {
-			size, err := file.SizeInBytes()
-			if err != nil {
-				logrus.WithError(err).WithField("size", size).Error("cannot get size of file")
-				continue
-			}
-			if size > largestSize {
-				largestIndex = index
-				largestSize = size
+			if size, err := file.SizeInBytes(); err == nil && size > largestSize {
+				largestIndex, largestSize = index, size
 			}
 		}
 		return largestIndex
 	}
 
-	// find the closest file based on season and episode
-	bestIndex := 0
-	bestPoint := 0
+	bestIndex, bestPoint := 0, 0
 	for index, file := range d.FileList {
 		seasons, episodes := parseSeasonsAndEpisodes(file.Name)
-		// Use the new calculateCloseness from scoring.go/utils (Wait, it's in scoring.go but not exported as such? It is exported but I made it lowercase in previous step. Check scoring.go)
-		// I made it lowercase `calculateCloseness`. It is in the same package `torrent`, so it should be visible.
-		config := DefaultScoringConfig(nil, nil) // Config not critical for just closeness here? Or we need one.
-		// file.Name doesn't give us everything, just looking for season/episode match.
-		// Construct minimal config for closeness
-		point := calculateCloseness(requestSeason, requestEpisode, seasons, episodes, config)
-
-		contentType := GetContentTypeFromExtension(file.Name)
-		if strings.HasPrefix(contentType, "video") {
-			point += 1
+		point := calculateCloseness(requestSeason, requestEpisode, seasons, episodes, DefaultScoringConfig(nil, nil))
+		if strings.HasPrefix(GetContentTypeFromExtension(file.Name), "video") {
+			point++
 		}
-
 		if point > bestPoint {
-			bestIndex = index
-			bestPoint = point
+			bestIndex, bestPoint = index, point
 		}
-
 	}
-
 	return bestIndex
-}
-
-func (d *NewInsaneTorrentDetails) Resolution() string {
-	res := ParseResolution(d.ReleaseName)
-	if res != "" {
-		return res
-	}
-
-	if categoryName, ok := categoryMap[d.Category]; ok {
-		if strings.Contains(categoryName, "_uhd") {
-			return "2160P"
-		}
-		if strings.Contains(categoryName, "_hd") {
-			return "1080P"
-		}
-		if strings.Contains(categoryName, "_sd") {
-			return "720P"
-		}
-		return "480P"
-	}
-
-	return ""
-}
-
-func (d *NewInsaneTorrentDetails) Languages() []string {
-	result := map[string]bool{}
-
-	// Use shared parser for title-based language detection
-	for _, lang := range ParseLanguages(d.ReleaseName) {
-		result[lang] = true
-	}
-
-	if categoryName, ok := categoryMap[d.Category]; ok {
-		if strings.Contains(categoryName, "hun") {
-			result["hun"] = true
-		}
-		if strings.Contains(categoryName, "eng") {
-			result["eng"] = true
-		}
-	}
-
-	keys := make([]string, 0, len(result))
-	for k := range result {
-		keys = append(keys, k)
-	}
-	return keys
 }
 
 type NewInsaneSite struct {
@@ -222,167 +136,115 @@ type NewInsaneSite struct {
 	jarCache    *FileCache
 }
 
+func NewNewInsaneSite(username, password string, languages, resolutions []string) Site {
+	siteUrl, _ := url.ParseRequestURI("https://newinsane.info/")
+	return &NewInsaneSite{
+		Username:    username,
+		Password:    password,
+		Languages:   languages,
+		Resolutions: resolutions,
+		siteUrl:     siteUrl,
+		jarCache:    NewFileCache("/tmp"),
+	}
+}
+
 func (s *NewInsaneSite) Login() (*http.Client, error) {
-	cookiesPath, err := s.jarCache.Search("newinsane.cookiejar", time.Hour*6, func() (io.Reader, error) {
+	cookiesPath, err := s.jarCache.Search("newinsane.cookiejar", 6*time.Hour, func() (io.Reader, error) {
 		jar, err := s.login()
 		if err != nil {
 			return nil, err
 		}
 		return cookiesToReader(jar, s.siteUrl)
 	})
-
 	if err != nil {
 		return nil, err
 	}
 
-	jar, err := cookiejar.New(nil)
-	if err != nil {
+	jar, _ := cookiejar.New(nil)
+	if err := cookiesFromFile(jar, cookiesPath, s.siteUrl); err != nil {
 		return nil, err
 	}
 
-	err = cookiesFromFile(jar, cookiesPath, s.siteUrl)
-	if err != nil {
-		return nil, err
-	}
-
-	return &http.Client{
-		Jar: jar,
-	}, nil
-}
-func (s *NewInsaneSite) Torrent(id string) (io.Reader, error) {
-	downloadUrl := s.siteUrl.JoinPath(fmt.Sprintf("download.php/%s/", id))
-
-	req, err := http.NewRequest("GET", downloadUrl.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	body, err := s.makeAuthenticatedRequest(req)
-	if err != nil {
-		return nil, err
-	}
-	defer body.Close()
-
-	data, err := io.ReadAll(body)
-	if err != nil {
-		return nil, err
-	}
-
-	return bytes.NewReader(data), nil
+	return &http.Client{Jar: jar}, nil
 }
 
 func (s *NewInsaneSite) login() (*cookiejar.Jar, error) {
 	logrus.WithField("username", s.Username).Info("logging in")
 
-	// Create a new cookie jar to store cookies
 	jar, _ := cookiejar.New(nil)
-	client := &http.Client{
-		Jar: jar,
-	}
+	client := &http.Client{Jar: jar}
 
-	// Prepare the form data for the POST request
 	formData := url.Values{
 		"username":  {s.Username},
 		"password":  {s.Password},
 		"notsecure": {"1"},
 	}
 
-	// Perform the POST request
 	req, err := http.NewRequest("POST", s.siteUrl.JoinPath("login.php").String(), strings.NewReader(formData.Encode()))
 	if err != nil {
-		logrus.WithError(err).Warn("cannot create login request")
 		return nil, err
 	}
-
-	// Set headers for form data submission
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-	// Execute the POST request
 	resp, err := client.Do(req)
 	if err != nil {
-		logrus.WithError(err).Warn("cannot send login post request")
 		return nil, err
 	}
 	defer resp.Body.Close()
 
-	// Extract cookies from the response and print them
-	cookies := jar.Cookies(req.URL)
-
-	//find a specific cookie (e.g., named "session_id")
-	var sessionCookie *http.Cookie
-	for _, cookie := range cookies {
+	for _, cookie := range jar.Cookies(req.URL) {
 		if cookie.Name == "pass" {
-			sessionCookie = cookie
-			break
+			return jar, nil
 		}
 	}
 
-	if sessionCookie == nil {
-		err := fmt.Errorf("no session cookie found")
-		logrus.WithError(err).Warn("error while logging in")
-		return nil, err
-	}
-
-	return jar, nil
+	return nil, fmt.Errorf("no session cookie found")
 }
 
 func (s *NewInsaneSite) makeAuthenticatedRequest(req *http.Request) (io.ReadCloser, error) {
 	client, err := s.Login()
 	if err != nil {
-		logrus.WithError(err).Warn("cannot make authenticated request because not logged in")
 		return nil, err
 	}
-
 	resp, err := client.Do(req)
 	if err != nil {
-		logrus.WithError(err).Warn("cannot make authenticated request")
 		return nil, err
 	}
-
 	return resp.Body, nil
 }
 
 func (s *NewInsaneSite) Search(request SearchRequest) []SearchResult {
-	details := s.searchImdb(request)
-
+	details := s.search(request)
 	sorter := NewPointBasedSorter[SearchResult]()
 	for _, detail := range details {
-		point := detail.Point(request, s.Languages, s.Resolutions)
-		sorter.Append(detail.ToResult(request), point)
+		sorter.Append(detail.ToResult(request), detail.Point(request, s.Languages, s.Resolutions))
 	}
-
 	return sorter.Sort()
 }
 
-func (s *NewInsaneSite) searchImdb(request SearchRequest) []NewInsaneTorrentDetails {
-	// Create the query parameters
-	query := url.Values{}
-	query.Set("search", request.ImdbID)
-	query.Set("searchshort", "imdb")
-	query.Set("sort", "7") // sort by seed
-	query.Set("type", "asc")
-	query.Set("incldead", "0")
+func (s *NewInsaneSite) search(request SearchRequest) []NewInsaneTorrentDetails {
+	query := url.Values{
+		"search":      {request.ImdbID},
+		"searchshort": {"imdb"},
+		"sort":        {"7"},
+		"type":        {"asc"},
+		"incldead":    {"0"},
+	}
 
 	searchUrl := s.siteUrl.JoinPath("browse.php")
 	searchUrl.RawQuery = query.Encode()
 
-	req, err := http.NewRequest("GET", searchUrl.String(), nil)
-	if err != nil {
-		logrus.WithError(err).Warn("cannot create search request")
-		return []NewInsaneTorrentDetails{}
-	}
-
+	req, _ := http.NewRequest("GET", searchUrl.String(), nil)
 	body, err := s.makeAuthenticatedRequest(req)
 	if err != nil {
 		logrus.WithError(err).Warn("cannot send search request")
-		return []NewInsaneTorrentDetails{}
+		return nil
 	}
 	defer body.Close()
 
 	results := s.parseSearchResult(body)
 
-	// remove wrong season and episodes from results
-	filteredResults := []NewInsaneTorrentDetails{}
+	var filtered []NewInsaneTorrentDetails
 	for _, result := range results {
 		seasons, episodes := result.SeasonAndEpisode()
 		if request.Season > 0 && !slices.Contains(seasons, request.Season) {
@@ -391,192 +253,107 @@ func (s *NewInsaneSite) searchImdb(request SearchRequest) []NewInsaneTorrentDeta
 		if request.Episode > 0 && len(episodes) > 0 && !slices.Contains(episodes, request.Episode) {
 			continue
 		}
-		filteredResults = append(filteredResults, result)
+		filtered = append(filtered, result)
 	}
-	results = filteredResults
 
 	pool := pond.New(8, 100)
-	for index, result := range results {
+	for i := range filtered {
 		pool.Submit(func() {
-			filelist := s.populateFilelist(result.TorrentID)
-			results[index].FileList = filelist
+			filtered[i].FileList = s.populateFilelist(filtered[i].TorrentID)
 		})
 	}
 	pool.StopAndWait()
-	return results
+	return filtered
 }
 
 func (s *NewInsaneSite) populateFilelist(torrentId string) []FilenameWithSize {
 	fileListUrl := s.siteUrl.JoinPath("ajax.php")
-
-	// Headers to be included in the request
-	headers := map[string]string{
-		"User-Agent":       "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0",
-		"Accept":           "*/*",
-		"Accept-Language":  "en-US,en;q=0.5",
-		"Content-Type":     "application/x-www-form-urlencoded; charset=UTF-8",
-		"X-Requested-With": "XMLHttpRequest",
-		"Origin":           "https://newinsane.info",
-		"Connection":       "keep-alive",
-		"Sec-Fetch-Dest":   "empty",
-		"Sec-Fetch-Mode":   "cors",
-		"Sec-Fetch-Site":   "same-origin",
-		"Priority":         "u=0",
-		"TE":               "trailers",
-	}
-
-	// Data to be sent in the POST request
 	data := fmt.Sprintf("action=getfilelist&props%%5Bid%%5D=%s&props%%5Bnoreload%%5D=true&popupid=filelistpopup", torrentId)
 
-	req, err := http.NewRequest("POST", fileListUrl.String(), strings.NewReader(data))
-	if err != nil {
-		logrus.WithError(err).Warn("cannot create file list request")
-		return []FilenameWithSize{}
-	}
-
-	// Set headers
-	for key, value := range headers {
-		req.Header.Set(key, value)
-	}
+	req, _ := http.NewRequest("POST", fileListUrl.String(), strings.NewReader(data))
+	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0")
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+	req.Header.Set("X-Requested-With", "XMLHttpRequest")
 
 	body, err := s.makeAuthenticatedRequest(req)
 	if err != nil {
-		return []FilenameWithSize{}
+		return nil
 	}
 	defer body.Close()
 
 	return s.parseFilelist(body)
 }
 
-func (s *NewInsaneSite) parseFilelist(body io.Reader) (filelist []FilenameWithSize) {
-	data, err := io.ReadAll(body)
-	if err != nil {
-		logrus.WithError(err).Warn("error reding filelist body")
-		return
-	}
-
-	// Parse the JSON data using fastjson
-	var p fastjson.Parser
-	v, err := p.ParseBytes(data)
-	if err != nil {
-		logrus.WithError(err).Warn("error parsing JSON")
-		return
-	}
-
-	// Extract the HTML content from the JSON data
+func (s *NewInsaneSite) parseFilelist(body io.Reader) []FilenameWithSize {
+	data, _ := io.ReadAll(body)
+	v, _ := fastjson.ParseBytes(data)
 	content := string(v.Get("data", "content").GetStringBytes())
 
-	// Parse the HTML content using goquery
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(content))
-	if err != nil {
-		logrus.WithError(err).Warn("error parsing HTML")
-		return
-	}
+	doc, _ := goquery.NewDocumentFromReader(strings.NewReader(content))
+	var filelist []FilenameWithSize
 
-	// Traverse the HTML document to find table rows
-	doc.Find("table.filelist tr").Each(func(index int, item *goquery.Selection) {
-		// Extract filename and size
+	doc.Find("table.filelist tr").Each(func(_ int, item *goquery.Selection) {
 		filename := item.Find("td").Eq(0).Text()
 		size := item.Find("td").Eq(1).Text()
-
-		// Add the result to the filelist
 		if filename != "" && size != "" {
 			filelist = append(filelist, FilenameWithSize{Name: filename, Size: size})
 		}
 	})
-
-	return
+	return filelist
 }
 
-func (s *NewInsaneSite) parseSearchResult(body io.Reader) (results []NewInsaneTorrentDetails) {
-	// Parse the HTML data
+func (s *NewInsaneSite) parseSearchResult(body io.Reader) []NewInsaneTorrentDetails {
 	doc, err := goquery.NewDocumentFromReader(body)
 	if err != nil {
-		logrus.WithError(err).Error("cannot create document from reader")
-		return
+		logrus.WithError(err).Error("cannot parse document")
+		return nil
 	}
 
-	// Traverse each torrent row
-	doc.Find(".torrentrow").Each(func(i int, row *goquery.Selection) {
-		result := s.parseNcoreTorrentRow(row)
-		results = append(results, result)
+	var results []NewInsaneTorrentDetails
+	doc.Find(".torrentrow").Each(func(_ int, row *goquery.Selection) {
+		results = append(results, s.parseRow(row))
 	})
-
 	return results
 }
 
-// Helper function to extract an attribute using a regex pattern
-func extractAttribute(selection *goquery.Selection, selector, attribute, pattern string) string {
-	value, exists := selection.Find(selector).Attr(attribute)
-	if !exists {
+func (s *NewInsaneSite) parseRow(row *goquery.Selection) NewInsaneTorrentDetails {
+	extract := func(sel, attr, pattern string) string {
+		if val, ok := row.Find(sel).Attr(attr); ok {
+			if re := regexp.MustCompile(pattern); re.MatchString(val) {
+				return re.FindStringSubmatch(val)[1]
+			}
+		}
 		return ""
 	}
-	re := regexp.MustCompile(pattern)
-	matches := re.FindStringSubmatch(value)
-	if len(matches) > 1 {
-		return matches[1]
-	}
-	return ""
-}
 
-// parseNcoreTorrentRow parses each row for the details.
-func (s *NewInsaneSite) parseNcoreTorrentRow(row *goquery.Selection) NewInsaneTorrentDetails {
-	// Torrent ID
-	torrentID := extractAttribute(row, ".torrentmain a.torrentname", "href", `id=(\d+)`)
-
-	// Category
-	category := extractAttribute(row, ".caticon a", "href", `cat=(\d+)`)
-
-	// Release Name
-	releaseName := row.Find(".torrentmain a.torrentname").AttrOr("title", "")
-
-	// Details URL
-	detailsURL := row.Find(".torrentmain a.torrentname").AttrOr("href", "")
-
-	// Download URL
-	downloadURL := row.Find(".downloadlink a.downloadicon").AttrOr("href", "")
-
-	// Size
-	size := row.Find(".size").Text()
-
-	// Seeders and Leechers
-	seeders := row.Find(".data").Contents().Eq(0).Text()
-	leechers := row.Find(".data").Contents().Eq(2).Text()
-
-	// IMDb ID
-	imdbID := extractAttribute(row, ".imdbwatchicon", "onclick", `\('(\d+)'\)`)
+	torrentID := extract(".torrentmain a.torrentname", "href", `id=(\d+)`)
+	category := extract(".caticon a", "href", `cat=(\d+)`)
+	imdbID := extract(".imdbwatchicon", "onclick", `\('(\d+)'\)`)
 	if imdbID != "" {
 		imdbID = "tt" + imdbID
 	}
 
-	// IMDb Rating
-	imdbRatingStr := row.Find(".imdblink").Text()
-	imdbRating, _ := strconv.ParseFloat(strings.TrimSpace(imdbRatingStr), 64)
-
-	// Return parsed details
 	return NewInsaneTorrentDetails{
 		TorrentID:   torrentID,
 		Category:    category,
-		ReleaseName: releaseName,
-		DetailsURL:  detailsURL,
-		DownloadURL: downloadURL,
-		ImdbID:      imdbID,
-		ImdbRating:  int(imdbRating),
-		Size:        size,
-		Seeders:     seeders,
-		Leechers:    leechers,
+		ReleaseName: row.Find(".torrentmain a.torrentname").AttrOr("title", ""),
+		Size:        row.Find(".size").Text(),
+		Seeders:     row.Find(".data").Contents().Eq(0).Text(),
+		Leechers:    row.Find(".data").Contents().Eq(2).Text(),
+		ImbdID:      imdbID,
 	}
 }
 
-func NewNewInsaneSite(username, password string, languages, resolutions []string) Site {
-	sireUrl, _ := url.ParseRequestURI("https://newinsane.info/")
+func (s *NewInsaneSite) Torrent(id string) (io.Reader, error) {
+	downloadUrl := s.siteUrl.JoinPath(fmt.Sprintf("download.php/%s/", id))
+	req, _ := http.NewRequest("GET", downloadUrl.String(), nil)
 
-	return &NewInsaneSite{
-		Username:    username,
-		Password:    password,
-		Languages:   languages,
-		Resolutions: resolutions,
-		siteUrl:     sireUrl,
-		jarCache:    NewFileCache("/tmp"),
+	body, err := s.makeAuthenticatedRequest(req)
+	if err != nil {
+		return nil, err
 	}
+	defer body.Close()
+
+	data, _ := io.ReadAll(body)
+	return bytes.NewReader(data), nil
 }

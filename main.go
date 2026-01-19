@@ -13,14 +13,20 @@ import (
 	"github.com/u3mur4/stremio-torrent-addon/ssl"
 )
 
-func exitIfErr(err error) {
+type CLI struct {
+	config string
+	cfg    *Config
+	addon  *AddonServer
+}
+
+func (c *CLI) exitOnErr(err error) {
 	if err != nil {
 		fmt.Printf("Error: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func getDNSIPCachePath() (string, error) {
+func (c *CLI) dnsCachePath() (string, error) {
 	cacheDir, err := os.UserCacheDir()
 	if err != nil {
 		return "", err
@@ -32,110 +38,93 @@ func getDNSIPCachePath() (string, error) {
 	return filepath.Join(dirPath, "last_dns_ip"), nil
 }
 
-func getCachedDNSIP() (string, error) {
-	path, err := getDNSIPCachePath()
+func (c *CLI) readCachedDNSIP() string {
+	path, err := c.dnsCachePath()
 	if err != nil {
-		return "", err
+		return ""
 	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return "", nil
-		}
-		return "", err
+	if data, err := os.ReadFile(path); err == nil {
+		return string(data)
 	}
-	return string(data), nil
+	return ""
 }
 
-func cacheDNSIP(ip string) error {
-	path, err := getDNSIPCachePath()
+func (c *CLI) cacheDNSIP(ip string) error {
+	path, err := c.dnsCachePath()
 	if err != nil {
 		return err
 	}
 	return os.WriteFile(path, []byte(ip), 0644)
 }
 
-func getCli() *cobra.Command {
-	var config string
-	var rootCmd = &cobra.Command{
-		Use:   "simple-cli",
-		Short: "A simple CLI tool",
-		Long:  `A simple CLI tool that accepts a --config flag.`,
-		Run: func(cmd *cobra.Command, args []string) {
-			gin.SetMode(gin.ReleaseMode)
-			if config == "" {
-				fmt.Println("No config file provided. Use --config to specify a configuration file.")
-				return
-			}
-
-			addon, err := NewAddonServerFromConfig(config)
-			exitIfErr(err)
-
-			engine := addon.Router()
-
-			cfg, err := LoadConfig(config)
-			exitIfErr(err)
-
-			if cfg.DesecToken != "" {
-				u, err := url.Parse(cfg.Url)
-				exitIfErr(err)
-
-				domain := u.Hostname()
-				localIP, err := ssl.GetLocalIP()
-				exitIfErr(err)
-
-				cachedIP, err := getCachedDNSIP()
-				exitIfErr(err)
-
-				if localIP != cachedIP {
-					err = ssl.UpdateDNS(domain, cfg.DesecToken, localIP)
-					if err != nil {
-						logrus.Errorf("Failed to update DNS: %v", err)
-					} else {
-						err = cacheDNSIP(localIP)
-						if err != nil {
-							logrus.Errorf("Failed to cache DNS IP: %v", err)
-						}
-						// Give DNS a moment to settle
-						time.Sleep(15 * time.Second)
-					}
-				}
-
-				certDir := "certs"
-				certPath := filepath.Join(certDir, "cert.crt")
-				keyPath := filepath.Join(certDir, "cert.key")
-
-				if !ssl.CertExistsAndValid(certPath, 30) {
-					certs, err := ssl.ObtainCert(domain, cfg.DesecToken)
-					exitIfErr(err)
-
-					err = ssl.SaveCerts(certPath, keyPath, certs)
-					exitIfErr(err)
-				}
-
-				// Start renewal loop
-				go ssl.RenewalLoop(certPath, keyPath, domain, cfg.DesecToken)
-
-				logrus.Infof("Starting HTTPS server on %s", domain)
-				engine.RunTLS(":52002", certPath, keyPath)
-			} else {
-				logrus.Info("Starting HTTP server on :52002")
-				engine.Run(":52002")
-			}
-		},
+func (c *CLI) setupDNSAndCerts() (string, string) {
+	if c.cfg.DesecToken == "" {
+		return "", ""
 	}
-	// Define the --config flag for the root command
-	rootCmd.PersistentFlags().StringVar(&config, "config", "", "Path to the config file")
-	rootCmd.MarkFlagRequired("config")
 
-	return rootCmd
+	u, _ := url.Parse(c.cfg.Url)
+	domain := u.Hostname()
+	localIP, _ := ssl.GetLocalIP()
+	cachedIP := c.readCachedDNSIP()
+
+	if localIP != cachedIP {
+		c.exitOnErr(ssl.UpdateDNS(domain, c.cfg.DesecToken, localIP))
+		c.cacheDNSIP(localIP)
+		time.Sleep(15 * time.Second)
+	}
+
+	certDir := "certs"
+	certPath := filepath.Join(certDir, "cert.crt")
+	keyPath := filepath.Join(certDir, "cert.key")
+
+	if !ssl.CertExistsAndValid(certPath, 30) {
+		certs, err := ssl.ObtainCert(domain, c.cfg.DesecToken)
+		c.exitOnErr(err)
+		c.exitOnErr(ssl.SaveCerts(certPath, keyPath, certs))
+	}
+
+	go ssl.RenewalLoop(certPath, keyPath, domain, c.cfg.DesecToken)
+	logrus.Infof("Starting HTTPS server on %s", domain)
+	return certPath, keyPath
+}
+
+func (c *CLI) run() {
+	gin.SetMode(gin.ReleaseMode)
+	if c.config == "" {
+		fmt.Println("No config file provided. Use --config to specify a configuration file.")
+		return
+	}
+
+	var err error
+	c.addon, err = NewAddonServerFromConfig(c.config)
+	c.exitOnErr(err)
+
+	c.cfg, err = LoadConfig(c.config)
+	c.exitOnErr(err)
+
+	certPath, keyPath := c.setupDNSAndCerts()
+	engine := c.addon.Router()
+
+	if certPath != "" {
+		engine.RunTLS(":52002", certPath, keyPath)
+	} else {
+		logrus.Info("Starting HTTP server on :52002")
+		engine.Run(":52002")
+	}
 }
 
 func main() {
-	rootCmd := getCli()
+	c := &CLI{}
+	cmd := &cobra.Command{
+		Use:   "stremio-torrent-addon",
+		Short: "Stremio Torrent Addon",
+		Long:  "A torrent addon for Stremio that proxies multiple torrent sites.",
+		Run:   func(cmd *cobra.Command, args []string) { c.run() },
+	}
+	cmd.PersistentFlags().StringVar(&c.config, "config", "", "Path to config file")
+	cmd.MarkFlagRequired("config")
 
-	// Execute the command
-	if err := rootCmd.Execute(); err != nil {
+	if err := cmd.Execute(); err != nil {
 		fmt.Println(err)
 		os.Exit(1)
 	}
