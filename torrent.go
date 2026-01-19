@@ -58,6 +58,17 @@ func (s *TorrentServer) GetTorrent(key string) (*torrent.Torrent, error) {
 	return nil, fmt.Errorf("torrent %s not found", key)
 }
 
+func (s *TorrentServer) ListTorrents() []*torrent.Torrent {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	torrents := make([]*torrent.Torrent, 0, len(s.torrentsCache))
+	for _, tr := range s.torrentsCache {
+		torrents = append(torrents, tr)
+	}
+	return torrents
+}
+
 func (s *TorrentServer) AddTorrent(key string, torrentPath string, download bool) (*torrent.Torrent, error) {
 	tr, err := s.client.AddTorrentFromFile(torrentPath)
 	if err != nil {

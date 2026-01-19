@@ -312,9 +312,110 @@ func (a *AddonServer) Router() *gin.Engine {
 		streamReader(c, reader, contentType, start, end, fileLength)
 	})
 
+	engine.GET("/torrents", func(c *gin.Context) {
+		torrents := a.server.ListTorrents()
+
+		type torrentInfo struct {
+			Name      string
+			Size      string
+			Progress  string
+			State     string
+			DownSpeed string
+			UpSpeed   string
+		}
+
+		infos := make([]torrentInfo, 0, len(torrents))
+		for _, tr := range torrents {
+			info := torrentInfo{
+				Name: tr.Name(),
+			}
+
+			if tr.Info() != nil {
+				info.Size = formatBytes(tr.Length())
+				completed := tr.BytesCompleted()
+				progress := float64(completed) / float64(tr.Length()) * 100
+				info.Progress = fmt.Sprintf("%.1f%%", progress)
+			} else {
+				info.Size = "N/A"
+				info.Progress = "0%"
+			}
+
+			if tr.Complete().Bool() {
+				info.State = "Complete"
+			} else {
+				info.State = "Downloading"
+			}
+
+			stats := tr.Stats()
+			downloaded := stats.BytesReadData.Int64()
+			uploaded := stats.BytesWrittenData.Int64()
+			info.DownSpeed = formatBytes(downloaded)
+			info.UpSpeed = formatBytes(uploaded)
+
+			infos = append(infos, info)
+		}
+
+		html := `<!DOCTYPE html>
+<html>
+<head>
+	<title>Torrents</title>
+	<style>
+		body { font-family: Arial, sans-serif; margin: 20px; }
+		table { border-collapse: collapse; width: 100%; }
+		th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+		th { background-color: #4CAF50; color: white; }
+		tr:nth-child(even) { background-color: #f2f2f2; }
+	</style>
+</head>
+<body>
+	<h1>Torrents</h1>
+	<table>
+		<tr>
+			<th>Name</th>
+			<th>Size</th>
+			<th>Progress</th>
+			<th>State</th>
+			<th>Downloaded</th>
+			<th>Uploaded</th>
+		</tr>
+`
+
+		for _, info := range infos {
+			html += fmt.Sprintf(`		<tr>
+			<td>%s</td>
+			<td>%s</td>
+			<td>%s</td>
+			<td>%s</td>
+			<td>%s</td>
+			<td>%s</td>
+		</tr>
+`, info.Name, info.Size, info.Progress, info.State, info.DownSpeed, info.UpSpeed)
+		}
+
+		html += `	</table>
+</body>
+</html>`
+
+		c.Header("Content-Type", "text/html; charset=utf-8")
+		c.String(200, html)
+	})
+
 	// ... add more routes here
 
 	return engine
+}
+
+func formatBytes(bytes int64) string {
+	const unit = 1024
+	if bytes < unit {
+		return fmt.Sprintf("%d B", bytes)
+	}
+	div, exp := int64(unit), 0
+	for n := bytes / unit; n >= unit; n /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %cB", float64(bytes)/float64(div), "KMGTPE"[exp])
 }
 
 func NewAddonServerFromConfig(configPath string) (*AddonServer, error) {
