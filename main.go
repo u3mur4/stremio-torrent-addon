@@ -20,8 +20,42 @@ func exitIfErr(err error) {
 	}
 }
 
+func getDNSIPCachePath() (string, error) {
+	cacheDir, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	dirPath := filepath.Join(cacheDir, "stremio-torrent-addon")
+	if err := os.MkdirAll(dirPath, 0755); err != nil {
+		return "", err
+	}
+	return filepath.Join(dirPath, "last_dns_ip"), nil
+}
+
+func getCachedDNSIP() (string, error) {
+	path, err := getDNSIPCachePath()
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", nil
+		}
+		return "", err
+	}
+	return string(data), nil
+}
+
+func cacheDNSIP(ip string) error {
+	path, err := getDNSIPCachePath()
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(ip), 0644)
+}
+
 func getCli() *cobra.Command {
-	// rootCmd represents the base command when called without any subcommands
 	var config string
 	var rootCmd = &cobra.Command{
 		Use:   "simple-cli",
@@ -50,12 +84,21 @@ func getCli() *cobra.Command {
 				localIP, err := ssl.GetLocalIP()
 				exitIfErr(err)
 
-				err = ssl.UpdateDNS(domain, cfg.DesecToken, localIP)
-				if err != nil {
-					logrus.Errorf("Failed to update DNS: %v", err)
-				} else {
-					// Give DNS a moment to settle
-					time.Sleep(15 * time.Second)
+				cachedIP, err := getCachedDNSIP()
+				exitIfErr(err)
+
+				if localIP != cachedIP {
+					err = ssl.UpdateDNS(domain, cfg.DesecToken, localIP)
+					if err != nil {
+						logrus.Errorf("Failed to update DNS: %v", err)
+					} else {
+						err = cacheDNSIP(localIP)
+						if err != nil {
+							logrus.Errorf("Failed to cache DNS IP: %v", err)
+						}
+						// Give DNS a moment to settle
+						time.Sleep(15 * time.Second)
+					}
 				}
 
 				certDir := "certs"
