@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -90,6 +91,31 @@ func (s *NCoreSite) Login() (*http.Client, error) {
 		return nil, err
 	}
 
+	// Validate cached cookies
+	valid := false
+	for _, cookie := range jar.Cookies(s.siteUrl) {
+		if cookie.Name == "nick" || cookie.Name == "pass" {
+			valid = true
+			break
+		}
+	}
+
+	if !valid {
+		logrus.Info("cached cookies invalid, performing fresh login")
+		jar, err = s.login()
+		if err != nil {
+			return nil, err
+		}
+
+		// Update cache
+		if reader, err := cookiesToReader(jar, s.siteUrl); err == nil {
+			if f, err := os.Create(cookiesPath); err == nil {
+				io.Copy(f, reader)
+				f.Close()
+			}
+		}
+	}
+
 	return &http.Client{
 		Jar: jar,
 	}, nil
@@ -104,18 +130,27 @@ func (s *NCoreSite) login() (*cookiejar.Jar, error) {
 	}
 
 	formData := url.Values{
-		"neved":    {s.Username},
-		"pass":     {s.Password},
-		"set_lang": {"en"},
+		"nev":             {s.Username},
+		"pass":            {s.Password},
+		"set_lang":        {"en"},
+		"submitted":       {"1"},
+		"ne_leptessen_ki": {"1"},
 	}
 
-	req, err := http.NewRequest("POST", s.siteUrl.JoinPath("login.php").String(), strings.NewReader(formData.Encode()))
+	loginUrl := s.siteUrl.JoinPath("login.php")
+	q := loginUrl.Query()
+	q.Set("honnan", "/index.php")
+	loginUrl.RawQuery = q.Encode()
+
+	req, err := http.NewRequest("POST", loginUrl.String(), strings.NewReader(formData.Encode()))
 	if err != nil {
 		logrus.WithError(err).Warn("cannot create ncore login request")
 		return nil, err
 	}
 
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
+	req.Header.Set("Referer", s.siteUrl.JoinPath("index.php").String())
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -141,16 +176,7 @@ func (s *NCoreSite) login() (*cookiejar.Jar, error) {
 
 	// Alternatively check the URL if it redirected
 	if !loggedIn {
-		// Try to read body to see if there is an error message, though usually unnecessary
-		// For now, let's assume if there are cookies it is somewhat okay?
-		// Actually, ncore PHP session id might be present regardless.
-		// Let's rely on finding "nick" or "pass" cookie which is standard for these sites.
-		// If not found, log warning but return jar anyway (might have session)
-		// Better: check for "nick" cookie specifically as that indicates user identity.
-		// If we don't have it, we might not be logged in.
-
-		// If we are strictly following newinsane implementation:
-		// return nil, fmt.Errorf("no session cookie found")
+		return nil, fmt.Errorf("login failed: session cookies not found")
 	}
 
 	// For now return jar. The subsequent requests will fail if not logged in.
