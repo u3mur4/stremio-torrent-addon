@@ -39,6 +39,13 @@ func (c *Config) TorrentServer() (*TorrentServer, error) {
 	return NewTorrentServer(c.DownloadDir, c.TorrentsDir)
 }
 
+func (c *Config) ensureDirExists(path string) error {
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		return os.MkdirAll(path, 0755)
+	}
+	return nil
+}
+
 func LoadConfig(configPath string) (*Config, error) {
 	f, err := os.ReadFile(configPath)
 	if err != nil {
@@ -50,5 +57,14 @@ func LoadConfig(configPath string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	if err := config.ensureDirExists(config.DownloadDir); err != nil {
+		return nil, err
+	}
+
+	if err := config.ensureDirExists(config.TorrentsDir); err != nil {
+		return nil, err
+	}
+
 	return &config, nil
 }
