@@ -40,7 +40,7 @@ func DefaultScoringConfig(languages, resolutions []string) ScoringConfig {
 		SizeWeight:           1,
 		UnknownPenalty:       1,
 		MinSize:              int64(1 * GB),
-		MaxSize:              int64(10 * GB),
+		MaxSize:              int64(30 * GB),
 		PreferredLanguages:   languages,
 		PreferredResolutions: resolutions,
 	}

@@ -33,25 +33,35 @@ type NCoreTorrentDetails struct {
 
 func (d *NCoreTorrentDetails) ToResult() SearchResult {
 	description := strings.Builder{}
-	resolution := d.GetResolution()
-	if resolution != "" {
-		description.WriteString("[")
-		description.WriteString(resolution)
-		description.WriteString("] ")
-	}
-	description.WriteString("nCore 🟢\n")
+	description.WriteString("nCore 🟢 ")
 	description.WriteString(d.ReleaseName)
 	description.WriteString("\n")
 	description.WriteString("💾 ")
 	description.WriteString(d.Size)
+	if d.GetResolution() != "" {
+		description.WriteString(" [")
+		description.WriteString(d.GetResolution())
+		description.WriteString("]")
+	}
+	description.WriteString(" | ")
+	languages := d.GetLanguages()
+	for _, lang := range languages {
+		switch lang {
+		case "hun":
+			description.WriteString("🇭🇺")
+		case "eng":
+			description.WriteString(" 🇬🇧")
+		}
+	}
 	description.WriteString(" | 👤 S:")
 	description.WriteString(fmt.Sprintf("%d", d.Seeders))
 	description.WriteString(" L:")
 	description.WriteString(fmt.Sprintf("%d", d.Leechers))
 
+
 	return SearchResult{
 		Id:          d.TorrentID,
-		FileId:      d.TorrentID, // nCore usually yields a single file or archive
+		FileId:      d.TorrentID,
 		Description: description.String(),
 	}
 }
