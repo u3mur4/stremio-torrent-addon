@@ -6,7 +6,9 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"io"
 	"net"
@@ -214,12 +216,59 @@ func SaveCerts(certPath, keyPath string, certs *certificate.Resource) error {
 	return os.WriteFile(keyPath, certs.PrivateKey, 0600)
 }
 
-func CertExistsAndValid(certPath string) bool {
-	info, err := os.Stat(certPath)
+func CertExistsAndValid(certPath string, xDays int) bool {
+	content, err := os.ReadFile(certPath)
 	if err != nil {
 		return false
 	}
-	// Basic check: if it exists and is not too old (e.g. older than 60 days)
-	// For now, just check existence. ACME renewal will handle more.
-	return info.Size() > 0
+
+	block, _ := pem.Decode(content)
+	if block == nil {
+		logrus.Errorf("failed to decode PEM block in %s", certPath)
+		return false
+	}
+
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		logrus.Errorf("failed to parse certificate in %s: %v", certPath, err)
+		return false
+	}
+
+	// Check if it expires in less than xDays
+	expiryLimit := time.Now().AddDate(0, 0, xDays)
+	if cert.NotAfter.Before(expiryLimit) {
+		logrus.Warnf("Certificate %s expires soon: %v (limit: %d days)", certPath, cert.NotAfter, xDays)
+		return false
+	}
+
+	return true
+}
+
+func RenewalLoop(certPath, keyPath, domain, token string) {
+	logrus.Infof("Starting certificate renewal loop for %s", domain)
+	ticker := time.NewTicker(24 * time.Hour)
+	defer ticker.Stop()
+
+	for {
+		// Wait for next tick
+		<-ticker.C
+
+		logrus.Debugf("Checking certificate renewal for %s", domain)
+		// We renew if it expires in less than 30 days
+		if !CertExistsAndValid(certPath, 30) {
+			logrus.Infof("Renewing certificate for %s...", domain)
+			certs, err := ObtainCert(domain, token)
+			if err != nil {
+				logrus.Errorf("Failed to renew certificate for %s: %v", domain, err)
+				continue
+			}
+
+			err = SaveCerts(certPath, keyPath, certs)
+			if err != nil {
+				logrus.Errorf("Failed to save renewed certificates for %s: %v", domain, err)
+				continue
+			}
+			logrus.Infof("Successfully renewed certificate for %s", domain)
+		}
+	}
 }

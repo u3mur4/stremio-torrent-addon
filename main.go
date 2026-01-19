@@ -62,13 +62,16 @@ func getCli() *cobra.Command {
 				certPath := filepath.Join(certDir, "cert.crt")
 				keyPath := filepath.Join(certDir, "cert.key")
 
-				if !ssl.CertExistsAndValid(certPath) {
+				if !ssl.CertExistsAndValid(certPath, 30) {
 					certs, err := ssl.ObtainCert(domain, cfg.DesecToken)
 					exitIfErr(err)
 
 					err = ssl.SaveCerts(certPath, keyPath, certs)
 					exitIfErr(err)
 				}
+
+				// Start renewal loop
+				go ssl.RenewalLoop(certPath, keyPath, domain, cfg.DesecToken)
 
 				logrus.Infof("Starting HTTPS server on %s", domain)
 				engine.RunTLS(":52002", certPath, keyPath)
