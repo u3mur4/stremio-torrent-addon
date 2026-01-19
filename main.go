@@ -2,10 +2,15 @@ package main
 
 import (
 	"fmt"
+	"net/url"
 	"os"
+	"path/filepath"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
+	"github.com/u3mur4/stremio-torrent-addon/ssl"
 )
 
 func exitIfErr(err error) {
@@ -33,7 +38,44 @@ func getCli() *cobra.Command {
 			exitIfErr(err)
 
 			engine := addon.Router()
-			engine.Run(fmt.Sprintf(":52002"))
+
+			cfg, err := LoadConfig(config)
+			exitIfErr(err)
+
+			if cfg.DesecToken != "" {
+				u, err := url.Parse(cfg.Url)
+				exitIfErr(err)
+
+				domain := u.Hostname()
+				localIP, err := ssl.GetLocalIP()
+				exitIfErr(err)
+
+				err = ssl.UpdateDNS(domain, cfg.DesecToken, localIP)
+				if err != nil {
+					logrus.Errorf("Failed to update DNS: %v", err)
+				} else {
+					// Give DNS a moment to settle
+					time.Sleep(15 * time.Second)
+				}
+
+				certDir := "certs"
+				certPath := filepath.Join(certDir, "cert.crt")
+				keyPath := filepath.Join(certDir, "cert.key")
+
+				if !ssl.CertExistsAndValid(certPath) {
+					certs, err := ssl.ObtainCert(domain, cfg.DesecToken)
+					exitIfErr(err)
+
+					err = ssl.SaveCerts(certPath, keyPath, certs)
+					exitIfErr(err)
+				}
+
+				logrus.Infof("Starting HTTPS server on %s", domain)
+				engine.RunTLS(":52002", certPath, keyPath)
+			} else {
+				logrus.Info("Starting HTTP server on :52002")
+				engine.Run(":52002")
+			}
 		},
 	}
 	// Define the --config flag for the root command

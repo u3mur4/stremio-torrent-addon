@@ -32,6 +32,7 @@ type Config struct {
 	TorrentsDir string       `yaml:"torrents_dir"`
 	LogLevel    string       `yaml:"log_level"`
 	Sites       []SiteConfig `yaml:"sites"`
+	DesecToken  string       `yaml:"desec_token"`
 }
 
 func (c *Config) TorrentServer() (*TorrentServer, error) {

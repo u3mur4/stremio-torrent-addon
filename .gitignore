@@ -3,3 +3,4 @@ stremio-torrent-addon
 config.yaml
 __debug_bin*
 .vscode/*
+/certs
