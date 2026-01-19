@@ -106,10 +106,10 @@ func (c *CLI) run() {
 	engine := c.addon.Router()
 
 	if certPath != "" {
-		engine.RunTLS(":52002", certPath, keyPath)
+		engine.RunTLS(":8443", certPath, keyPath)
 	} else {
-		logrus.Info("Starting HTTP server on :52002")
-		engine.Run(":52002")
+		logrus.Info("Starting HTTP server on :8443")
+		engine.Run(":8443")
 	}
 }
 
