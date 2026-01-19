@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/anacrolix/torrent"
@@ -18,17 +19,20 @@ type TorrentServer struct {
 	downloads_dir     string
 	torrentsCache     map[string]*torrent.Torrent
 	torrentsFileCache *mytorrent.FileCache
+	pausedTorrents    map[string]int
+	activeStreams     map[string]int
+	mu                sync.Mutex
 }
 
 func NewTorrentServer(download_dir, torrents_dir string) (*TorrentServer, error) {
 	config := torrent.NewDefaultClientConfig()
-	config.Seed = true;
+	config.Seed = true
 	config.DataDir = download_dir
 	// config.Debug = true
 	config.NoDHT = true
 	config.DisableWebseeds = true
 	config.ListenPort = 42069
-    config.UpnpID = "StremioTorrentClient" // Enables UPnP
+	config.UpnpID = "StremioTorrentClient" // Enables UPnP
 
 	client, err := torrent.NewClient(config)
 	if err != nil {
@@ -41,6 +45,8 @@ func NewTorrentServer(download_dir, torrents_dir string) (*TorrentServer, error)
 		downloads_dir:     download_dir,
 		torrentsCache:     map[string]*torrent.Torrent{},
 		torrentsFileCache: mytorrent.NewFileCache(torrents_dir, time.Hour*24*7*4),
+		pausedTorrents:    map[string]int{},
+		activeStreams:     map[string]int{},
 	}, nil
 }
 
@@ -138,7 +144,7 @@ func (s *TorrentServer) DeleteOldTorrentWithData(expiration time.Duration) error
 			retErr = err
 			logrus.WithError(err).WithField("name", file.Name()).Warn("failed to delete file")
 			continue
-		}	
+		}
 
 	}
 
@@ -164,9 +170,71 @@ func (s *TorrentServer) LoadTorrents() error {
 			if err != nil {
 				logrus.WithError(err).WithField("name", file.Name()).Warn("failed to load torrent")
 			}
-			
+
 		}
 	}
 
 	return retErr
+}
+
+func (s *TorrentServer) StartStreaming(key string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.activeStreams[key]++
+
+	for k, tr := range s.torrentsCache {
+		if s.activeStreams[k] > 0 {
+			// This torrent is active, ensure it's unpaused
+			if oldLimit, paused := s.pausedTorrents[k]; paused {
+				logrus.WithField("key", k).WithField("limit", oldLimit).Info("resuming active stream")
+				tr.SetMaxEstablishedConns(oldLimit)
+				delete(s.pausedTorrents, k)
+			}
+		} else {
+			// This torrent is not active, pause it if not already paused
+			if _, paused := s.pausedTorrents[k]; !paused {
+				logrus.WithField("key", k).Info("pausing background torrent during stream")
+				oldLimit := tr.SetMaxEstablishedConns(0)
+				s.pausedTorrents[k] = oldLimit
+			}
+		}
+	}
+}
+
+func (s *TorrentServer) StopStreaming(key string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.activeStreams[key] > 0 {
+		s.activeStreams[key]--
+	}
+
+	hasAnyActive := false
+	for _, count := range s.activeStreams {
+		if count > 0 {
+			hasAnyActive = true
+			break
+		}
+	}
+
+	if !hasAnyActive {
+		// Resume all
+		for k, oldLimit := range s.pausedTorrents {
+			if tr, ok := s.torrentsCache[k]; ok {
+				logrus.WithField("key", k).WithField("limit", oldLimit).Info("resuming background torrent (no active streams)")
+				tr.SetMaxEstablishedConns(oldLimit)
+			}
+		}
+		s.pausedTorrents = make(map[string]int)
+	} else if s.activeStreams[key] == 0 {
+		// Pause this one since it's no longer active but others are
+		if tr, ok := s.torrentsCache[key]; ok {
+			if _, paused := s.pausedTorrents[key]; !paused {
+				logrus.WithField("key", key).Info("pausing previously active stream")
+				oldLimit := tr.SetMaxEstablishedConns(0)
+				s.pausedTorrents[key] = oldLimit
+			}
+		}
+	}
 }

@@ -300,6 +300,10 @@ func (a *AddonServer) Router() *gin.Engine {
 			reader = file.NewReader()
 		}
 
+		torrentKey := fmt.Sprintf("%s_%s", site, torrentID)
+		a.server.StartStreaming(torrentKey)
+		defer a.server.StopStreaming(torrentKey)
+
 		start, end, err := handleRangeHeader(c, fileLength)
 		if err != nil {
 			return
