@@ -46,6 +46,23 @@ func (d *NCoreTorrentDetails) ToResult() SearchResult {
 	}
 }
 
+// Implement Scorable interface
+func (d *NCoreTorrentDetails) GetLanguages() []string {
+	return ParseLanguages(d.ReleaseName)
+}
+
+func (d *NCoreTorrentDetails) GetResolution() string {
+	return ParseResolution(d.ReleaseName)
+}
+
+func (d *NCoreTorrentDetails) GetSeasonAndEpisode() ([]int, []int) {
+	return parseSeasonsAndEpisodes(d.ReleaseName)
+}
+
+func (d *NCoreTorrentDetails) GetSize() (int64, error) {
+	return parseSizeString(d.Size)
+}
+
 type NCoreSite struct {
 	Username    string
 	Password    string
@@ -204,15 +221,10 @@ func (s *NCoreSite) Search(request SearchRequest) []SearchResult {
 	details := s.searchNcore(request)
 
 	sorter := NewPointBasedSorter[SearchResult]()
-	for _, detail := range details {
-		// Calculate point based on relevance (season/episode match, quality, etc)
-		// For now using simple logic:
-		point := 0
-		if strings.Contains(strings.ToLower(detail.ReleaseName), strings.ToLower(request.ContentType)) {
-			point += 10
-		}
-		// TODO: Implement better scoring like in newinsane
+	config := DefaultScoringConfig(s.Languages, s.Resolutions)
 
+	for _, detail := range details {
+		point := CalculateScore(&detail, request, config)
 		sorter.Append(detail.ToResult(), point)
 	}
 

@@ -46,6 +46,11 @@ func parseSizeString(bytes string) (int64, error) {
 		"GiB": 3,
 		"TiB": 4,
 		"PiB": 5,
+		"KB":  1,
+		"MB":  2,
+		"GB":  3,
+		"TB":  4,
+		"PB":  5,
 	}
 
 	// Find where the numeric part ends and the unit part begins
@@ -214,4 +219,34 @@ func GetContentTypeFromExtension(filename string) string {
 	}
 
 	return "application/octet-stream"
+}
+
+func ParseResolution(name string) string {
+	re := regexp.MustCompile(`(?i)(2160P|1080P|720P|576P|540P|480P)`)
+	match := re.FindString(name)
+	if match != "" {
+		return strings.ToUpper(match)
+	}
+	return ""
+}
+
+func ParseLanguages(name string) []string {
+	result := map[string]bool{}
+	title := strings.ToLower(name)
+
+	// Check for common language indicators
+	// Note: Be careful with loose matching like "eng" matching "engineer"
+	// Using boundaries or specific separators helps, but for now matching similar to NewInsane
+	if strings.Contains(title, ".hun") || strings.Contains(title, " hun") || strings.Contains(title, "-hun") {
+		result["hun"] = true
+	}
+	if strings.Contains(title, ".eng") || strings.Contains(title, " eng") || strings.Contains(title, "-eng") {
+		result["eng"] = true
+	}
+
+	keys := make([]string, 0, len(result))
+	for k := range result {
+		keys = append(keys, k)
+	}
+	return keys
 }

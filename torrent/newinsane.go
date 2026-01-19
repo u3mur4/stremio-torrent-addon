@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"io"
-	"math"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -97,109 +96,29 @@ func (d *NewInsaneTorrentDetails) SeasonAndEpisode() ([]int, []int) {
 	return parseSeasonsAndEpisodes(d.ReleaseName)
 }
 
-// CalculateCloseness returns a score representing how close the given season and episode
-// are to the requested season and episode. Higher scores mean closer matches.
-func calculateCloseness(requestedSeason, requestedEpisode int, actualSeasons []int, actualEpisodes []int) int {
-	abs := func(a int) int {
-		return int(math.Abs(float64(a)))
-	}
+// calculateCloseness has been moved to scoring.go
 
-	// Initialize the best score to a low value
-	bestScore := -1
+// Implement Scorable interface
+func (d *NewInsaneTorrentDetails) GetLanguages() []string {
+	return d.Languages()
+}
 
-	// Iterate over the actualSeasons array to calculate the score for each season
-	for _, actualSeason := range actualSeasons {
-		// Calculate the absolute difference between requested and actual seasons
-		seasonDifference := abs(requestedSeason - actualSeason)
+func (d *NewInsaneTorrentDetails) GetResolution() string {
+	return d.Resolution()
+}
 
-		// Find the closest episode in the actualEpisodes slice for this season
-		closestEpisodeDifference := math.MaxInt32
-		for j, actualEpisode := range actualEpisodes {
-			if j >= len(actualSeasons) || actualSeasons[j] != actualSeason {
-				continue // Skip episodes that don't belong to the current season
-			}
-			episodeDifference := abs(requestedEpisode - actualEpisode)
-			if episodeDifference < closestEpisodeDifference {
-				closestEpisodeDifference = episodeDifference
-			}
-		}
+func (d *NewInsaneTorrentDetails) GetSeasonAndEpisode() ([]int, []int) {
+	return d.SeasonAndEpisode()
+}
 
-		// Base scoring logic
-		baseScore := 10    // Base score for a perfect match
-		seasonWeight := 2  // Weight for season difference
-		episodeWeight := 1 // Weight for episode difference
-
-		// Calculate the score based on differences
-		score := baseScore - (seasonDifference * seasonWeight) - (closestEpisodeDifference * episodeWeight)
-
-		// Ensure the score is not negative
-		if score < 0 {
-			score = 0
-		}
-
-		// Keep track of the best score
-		if score > bestScore {
-			bestScore = score
-		}
-	}
-
-	// Return the best score (highest closeness score across all actual seasons)
-	return bestScore
+func (d *NewInsaneTorrentDetails) GetSize() (int64, error) {
+	return parseSizeString(d.Size)
 }
 
 func (d *NewInsaneTorrentDetails) Point(request SearchRequest, languages, resolutions []string) (point int) {
-	torrentLanguages := d.Languages()
-	foundLang := false
-	for index, language := range languages {
-		if slices.Contains(torrentLanguages, language) {
-			foundLang = true
-			point += len(languages) - index
-		}
-	}
-	// penalize for unknown languages
-	if !foundLang {
-		point -= 1
-	}
-
-	torrentResolution := d.Resolution()
-	foundResolution := false
-	for index, resolution := range resolutions {
-		if strings.EqualFold(torrentResolution, resolution) {
-			foundResolution = true
-			point += len(resolutions) - index
-		}
-	}
-	// penalize for unknown resolution
-	if !foundResolution {
-		point -= 1
-	}
-
-	// Add point based on good season and episode
-	seasons, episodes := d.SeasonAndEpisode()
-	point += calculateCloseness(request.Season, request.Episode, seasons, episodes)
-
-	// Normalize and add points based on size
-	size, err := parseSizeString(d.Size)
-	if err == nil {
-		minSize := int64(1 * GB)
-		maxSize := int64(10 * GB)
-		if size < minSize {
-			size = minSize
-		}
-		if size > maxSize {
-			size = maxSize
-		}
-
-		// Normalize size to a scale, e.g., 0-10 and reverse range
-		normalizedSize := 10 * (size - minSize) / (maxSize - minSize)
-		normalizedSize = 10 - normalizedSize
-
-		// Decide weight for size; here 10% of total points for simplicity
-		point += int(normalizedSize / 2)
-	}
-
-	d.point = point
-	return
+	config := DefaultScoringConfig(languages, resolutions)
+	d.point = CalculateScore(d, request, config)
+	return d.point
 }
 
 func (d *NewInsaneTorrentDetails) FileId(requestSeason, requestEpisode int) int {
@@ -226,7 +145,12 @@ func (d *NewInsaneTorrentDetails) FileId(requestSeason, requestEpisode int) int 
 	bestPoint := 0
 	for index, file := range d.FileList {
 		seasons, episodes := parseSeasonsAndEpisodes(file.Name)
-		point := calculateCloseness(requestSeason, requestEpisode, seasons, episodes)
+		// Use the new calculateCloseness from scoring.go/utils (Wait, it's in scoring.go but not exported as such? It is exported but I made it lowercase in previous step. Check scoring.go)
+		// I made it lowercase `calculateCloseness`. It is in the same package `torrent`, so it should be visible.
+		config := DefaultScoringConfig(nil, nil) // Config not critical for just closeness here? Or we need one.
+		// file.Name doesn't give us everything, just looking for season/episode match.
+		// Construct minimal config for closeness
+		point := calculateCloseness(requestSeason, requestEpisode, seasons, episodes, config)
 
 		contentType := GetContentTypeFromExtension(file.Name)
 		if strings.HasPrefix(contentType, "video") {
@@ -244,14 +168,9 @@ func (d *NewInsaneTorrentDetails) FileId(requestSeason, requestEpisode int) int 
 }
 
 func (d *NewInsaneTorrentDetails) Resolution() string {
-	// Regular expression to match the resolution patterns
-	re := regexp.MustCompile(`(?i)(2160P|1080P|720P|576P|540P|480P)`)
-
-	// Find the resolution in the filename
-	match := re.FindString(d.ReleaseName)
-	if match != "" {
-		// Return the resolution in uppercase (normalize case sensitivity)
-		return strings.ToUpper(match)
+	res := ParseResolution(d.ReleaseName)
+	if res != "" {
+		return res
 	}
 
 	if categoryName, ok := categoryMap[d.Category]; ok {
@@ -273,12 +192,9 @@ func (d *NewInsaneTorrentDetails) Resolution() string {
 func (d *NewInsaneTorrentDetails) Languages() []string {
 	result := map[string]bool{}
 
-	title := strings.ToLower(d.ReleaseName)
-	if strings.Contains(title, ".hun") {
-		result["hun"] = true
-	}
-	if strings.Contains(title, ".eng") {
-		result["eng"] = true
+	// Use shared parser for title-based language detection
+	for _, lang := range ParseLanguages(d.ReleaseName) {
+		result[lang] = true
 	}
 
 	if categoryName, ok := categoryMap[d.Category]; ok {
