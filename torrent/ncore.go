@@ -33,11 +33,21 @@ type NCoreTorrentDetails struct {
 
 func (d *NCoreTorrentDetails) ToResult() SearchResult {
 	description := strings.Builder{}
-	description.WriteString(d.Size)
-	description.WriteString(" | ")
-	description.WriteString(fmt.Sprintf("S:%d L:%d", d.Seeders, d.Leechers))
-	description.WriteString("\n")
+	resolution := d.GetResolution()
+	if resolution != "" {
+		description.WriteString("[")
+		description.WriteString(resolution)
+		description.WriteString("] ")
+	}
+	description.WriteString("nCore 🟢\n")
 	description.WriteString(d.ReleaseName)
+	description.WriteString("\n")
+	description.WriteString("💾 ")
+	description.WriteString(d.Size)
+	description.WriteString(" | 👤 S:")
+	description.WriteString(fmt.Sprintf("%d", d.Seeders))
+	description.WriteString(" L:")
+	description.WriteString(fmt.Sprintf("%d", d.Leechers))
 
 	return SearchResult{
 		Id:          d.TorrentID,
