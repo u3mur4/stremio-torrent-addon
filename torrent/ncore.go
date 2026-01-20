@@ -26,7 +26,7 @@ type NCoreTorrentDetails struct {
 	DownloadURL string
 }
 
-func (d *NCoreTorrentDetails) ToResult() SearchResult {
+func (d *NCoreTorrentDetails) ToResult(request SearchRequest) SearchResult {
 	return SearchResult{
 		Id:          d.TorrentID,
 		FileId:      d.TorrentID,
@@ -171,14 +171,15 @@ func (s *NCoreSite) makeAuthenticatedRequest(req *http.Request) (io.ReadCloser, 
 
 func (s *NCoreSite) Search(request SearchRequest) []SearchResult {
 	details := s.searchNcore(request)
-	sorter := NewPointBasedSorter[SearchResult]()
-	config := DefaultScoringConfig(s.Languages, s.Resolutions)
-
-	for _, detail := range details {
-		sorter.Append(detail.ToResult(), CalculateScore(&detail, request, config))
+	ranker := NewRanker(s.Languages, s.Resolutions, RankingRequest{
+		TargetSeason:  request.Season,
+		TargetEpisode: request.Episode,
+	})
+	for i := range details {
+		ranker.Add(&details[i])
 	}
-
-	return sorter.Sort()
+	sortedItems := ranker.Sort()
+	return ToResults(sortedItems, request)
 }
 
 func (s *NCoreSite) searchNcore(request SearchRequest) []NCoreTorrentDetails {

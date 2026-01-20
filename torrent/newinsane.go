@@ -98,10 +98,6 @@ func (d *NewInsaneTorrentDetails) GetResolution() string               { return 
 func (d *NewInsaneTorrentDetails) GetSeasonAndEpisode() ([]int, []int) { return d.SeasonAndEpisode() }
 func (d *NewInsaneTorrentDetails) GetSize() (int64, error)             { return parseSizeString(d.Size) }
 
-func (d *NewInsaneTorrentDetails) Point(request SearchRequest, languages, resolutions []string) int {
-	return CalculateScore(d, request, DefaultScoringConfig(languages, resolutions))
-}
-
 func (d *NewInsaneTorrentDetails) FileId(requestSeason, requestEpisode int) int {
 	if requestSeason == 0 {
 		largestIndex, largestSize := 0, int64(0)
@@ -215,11 +211,15 @@ func (s *NewInsaneSite) makeAuthenticatedRequest(req *http.Request) (io.ReadClos
 
 func (s *NewInsaneSite) Search(request SearchRequest) []SearchResult {
 	details := s.search(request)
-	sorter := NewPointBasedSorter[SearchResult]()
-	for _, detail := range details {
-		sorter.Append(detail.ToResult(request), detail.Point(request, s.Languages, s.Resolutions))
+	ranker := NewRanker(s.Languages, s.Resolutions, RankingRequest{
+		TargetSeason:  request.Season,
+		TargetEpisode: request.Episode,
+	})
+	for i := range details {
+		ranker.Add(&details[i])
 	}
-	return sorter.Sort()
+	sortedItems := ranker.Sort()
+	return ToResults(sortedItems, request)
 }
 
 func (s *NewInsaneSite) search(request SearchRequest) []NewInsaneTorrentDetails {
