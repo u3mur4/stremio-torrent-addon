@@ -174,7 +174,7 @@ func (s *TorrentServer) LoadTorrents() error {
 	return nil
 }
 
-func (s *TorrentServer) StartStreaming(key string) {
+func (s *TorrentServer) Prioritize(key string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -194,7 +194,7 @@ func (s *TorrentServer) StartStreaming(key string) {
 	}
 }
 
-func (s *TorrentServer) StopStreaming(key string) {
+func (s *TorrentServer) Deprioritize(key string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 

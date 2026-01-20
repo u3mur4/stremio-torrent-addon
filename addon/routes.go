@@ -102,8 +102,8 @@ func handlePlayGet(a *Addon) gin.HandlerFunc {
 		}
 
 		torrentKey := fmt.Sprintf("%s_%s", c.Param("site"), c.Param("torrent_id"))
-		a.torrentServer.StartStreaming(torrentKey)
-		defer a.torrentServer.StopStreaming(torrentKey)
+		a.torrentServer.Prioritize(torrentKey)
+		defer a.torrentServer.Deprioritize(torrentKey)
 
 		if start, end, err := handleRangeHeader(c, fileLength); err == nil {
 			streamReader(c, reader, contentType, start, end, fileLength)
