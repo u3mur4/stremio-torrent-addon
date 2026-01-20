@@ -14,97 +14,55 @@ import (
 )
 
 type NCoreSite struct {
-	*site.BaseSite
-	Client      *http.Client
-	Username    string
-	Password    string
+	Client      *site.SiteClient
 	downloadKey string
 }
 
 func New(username, password string, languages, resolutions []string) site.Site {
 	siteURL, _ := url.ParseRequestURI("https://ncore.pro/")
 
-	return &NCoreSite{
-		BaseSite: site.NewBaseSite(site.SiteConfig{
-			SiteURL:    siteURL,
-			CookieName: "ncore.json",
-			Languages:  languages,
-		}),
-	}
-}
-
-func (s *NCoreSite) ensureLoggedIn() error {
-	if s.Client != nil {
-		return nil
-	}
-
-	client, err := site.NewClient(s.BaseSite.SiteURL, s.BaseSite.SiteURL.Host+".json")
-	if err != nil {
-		return err
-	}
-
-	err = site.Login(client, site.LoginConfig{
-		Username: s.Username,
-		Password: s.Password,
-		SiteURL:  s.BaseSite.SiteURL,
+	client, _ := site.NewSiteClient(siteURL, site.LoginConfig{
+		Username: username,
+		Password: password,
+		SiteURL:  siteURL,
 		FormFields: url.Values{
-			"nev":             {s.Username},
-			"pass":            {s.Password},
+			"nev":             {username},
+			"pass":            {password},
 			"set_lang":        {"en"},
 			"submitted":       {"1"},
 			"ne_leptessen_ki": {"1"},
 		},
 		LoginPath: "login.php",
 	})
-	if err != nil {
-		return err
-	}
 
-	s.Client = client
-	return nil
-}
-
-func (s *NCoreSite) DoAuthenticatedRequest(req *http.Request) (io.ReadCloser, error) {
-	if s.Client == nil {
-		return nil, site.ErrNoSessionCookie
-	}
-
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-	resp, err := s.Client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	return resp.Body, nil
+	return &NCoreSite{Client: client}
 }
 
 func (s *NCoreSite) Search(request site.SearchRequest) []site.SearchResult {
-	if err := s.ensureLoggedIn(); err != nil {
-		return nil
-	}
-
 	return site.GenericSearch(s, request, site.SearchOptions{
-		Languages: s.BaseSite.Languages,
+		Languages: []string{"hun", "eng"},
 		Limit:     20,
 	}, func() (io.ReadCloser, error) {
-		query := url.Values{}
 		if request.ImdbID == "" {
 			return nil, nil
 		}
-		query.Set("mire", request.ImdbID)
-		query.Set("miben", "imdb")
-		query.Set("tipus", "all_own")
-		query.Set("submit.x", strconv.Itoa(rand.Intn(30)+5))
-		query.Set("submit.y", strconv.Itoa(rand.Intn(15)+5))
-		query.Set("tags", "")
 
-		searchUrl := s.BaseSite.SiteURL.JoinPath("torrents.php")
-		req, err := http.NewRequest("POST", searchUrl.String(), strings.NewReader(query.Encode()))
+		query := url.Values{
+			"mire":     []string{request.ImdbID},
+			"miben":    []string{"imdb"},
+			"tipus":    []string{"all_own"},
+			"submit.x": []string{strconv.Itoa(rand.Intn(30) + 5)},
+			"submit.y": []string{strconv.Itoa(rand.Intn(15) + 5)},
+			"tags":     []string{""},
+		}
+
+		req, _ := http.NewRequest("POST", "https://ncore.pro/torrents.php", strings.NewReader(query.Encode()))
+
+		body, _, err := s.Client.Do(req)
 		if err != nil {
 			return nil, err
 		}
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-
-		return s.DoAuthenticatedRequest(req)
+		return body, nil
 	})
 }
 
@@ -157,12 +115,7 @@ func (s *NCoreSite) extractDownloadKey(doc *goquery.Document) {
 }
 
 func (s *NCoreSite) Download(id string) (io.Reader, error) {
-	if err := s.ensureLoggedIn(); err != nil {
-		return nil, err
-	}
-
-	return site.GenericDownload(func(torrentID string) (*http.Request, error) {
-		downloadURL := fmt.Sprintf("%s/torrents.php?action=download&id=%s&key=%s", s.BaseSite.SiteURL.String(), torrentID, s.downloadKey)
-		return http.NewRequest("GET", downloadURL, nil)
-	}, s.Client, id)
+	return s.Client.Download(func(torrentID string) (*http.Request, error) {
+		return http.NewRequest("GET", fmt.Sprintf("https://ncore.pro/torrents.php?action=download&id=%s&key=%s", torrentID, s.downloadKey), nil)
+	}, id)
 }

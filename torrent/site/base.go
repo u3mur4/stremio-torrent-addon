@@ -9,13 +9,11 @@ import (
 
 type BaseSite struct {
 	SiteURL   *url.URL
-	Client    *http.Client
 	Languages []string
 }
 
 type SiteConfig struct {
 	SiteURL    *url.URL
-	CacheDir   string
 	CookieName string
 	Languages  []string
 }
@@ -25,19 +23,6 @@ func NewBaseSite(cfg SiteConfig) *BaseSite {
 		SiteURL:   cfg.SiteURL,
 		Languages: cfg.Languages,
 	}
-}
-
-func (s *BaseSite) DoAuthenticatedRequest(req *http.Request) (io.ReadCloser, error) {
-	if s.Client == nil {
-		return nil, ErrNoClient
-	}
-
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-	resp, err := s.Client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	return resp.Body, nil
 }
 
 type SiteParser interface {
@@ -111,5 +96,3 @@ func GenericDownload(buildRequest func(string) (*http.Request, error), client *h
 	data, _ := io.ReadAll(resp.Body)
 	return bytes.NewReader(data), nil
 }
-
-var ErrNoClient = ErrNoSessionCookie

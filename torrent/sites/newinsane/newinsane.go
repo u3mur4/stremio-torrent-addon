@@ -14,56 +14,30 @@ import (
 )
 
 type NewInsaneSite struct {
-	*site.BaseSite
-	Client   *http.Client
-	Username string
-	Password string
+	Client *site.SiteClient
 }
 
 func New(username, password string, languages, resolutions []string) site.Site {
 	siteURL, _ := url.ParseRequestURI("https://newinsane.info/")
 
-	return &NewInsaneSite{
-		BaseSite: site.NewBaseSite(site.SiteConfig{
-			SiteURL:    siteURL,
-			CookieName: "newinsane.json",
-			Languages:  languages,
-		}),
-	}
-}
-
-func (s *NewInsaneSite) ensureLoggedIn() error {
-	if s.Client != nil {
-		return nil
-	}
-
-	client, err := site.NewClient(s.BaseSite.SiteURL, s.BaseSite.SiteURL.Host+".json")
-	if err != nil {
-		return err
-	}
-
-	err = site.Login(client, site.LoginConfig{
-		Username: s.Username,
-		Password: s.Password,
-		SiteURL:  s.BaseSite.SiteURL,
+	client, _ := site.NewSiteClient(siteURL, site.LoginConfig{
+		Username: username,
+		Password: password,
+		SiteURL:  siteURL,
 		FormFields: url.Values{
-			"username":  {s.Username},
-			"password":  {s.Password},
+			"username":  {username},
+			"password":  {password},
 			"notsecure": {"1"},
 		},
 		LoginPath: "login.php",
 	})
-	if err != nil {
-		return err
-	}
 
-	s.Client = client
-	return nil
+	return &NewInsaneSite{Client: client}
 }
 
 func (s *NewInsaneSite) Search(request site.SearchRequest) []site.SearchResult {
 	return site.GenericSearch(s, request, site.SearchOptions{
-		Languages:   s.BaseSite.Languages,
+		Languages:   []string{"hun", "eng"},
 		Limit:       20,
 		PostProcess: []site.PostProcessor{s.postProcess},
 	}, func() (io.ReadCloser, error) {
@@ -75,29 +49,13 @@ func (s *NewInsaneSite) Search(request site.SearchRequest) []site.SearchResult {
 			"incldead":    {"0"},
 		}
 
-		searchUrl := s.BaseSite.SiteURL.JoinPath("browse.php")
-		searchUrl.RawQuery = query.Encode()
-
-		req, err := http.NewRequest("GET", searchUrl.String(), nil)
+		req, _ := http.NewRequest("GET", "https://newinsane.info/browse.php?"+query.Encode(), nil)
+		body, _, err := s.Client.Do(req)
 		if err != nil {
 			return nil, err
 		}
-
-		return s.DoAuthenticatedRequest(req)
+		return body, nil
 	})
-}
-
-func (s *NewInsaneSite) DoAuthenticatedRequest(req *http.Request) (io.ReadCloser, error) {
-	if s.Client == nil {
-		return nil, site.ErrNoSessionCookie
-	}
-
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-	resp, err := s.Client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	return resp.Body, nil
 }
 
 func (s *NewInsaneSite) postProcess(details []site.TorrentDetails) {
@@ -154,18 +112,12 @@ func (s *NewInsaneSite) parseRow(row *goquery.Selection) *site.GenericDetails {
 }
 
 func (s *NewInsaneSite) populateFilelist(torrentId string) []site.File {
-	fileListUrl := s.BaseSite.SiteURL.JoinPath("ajax.php")
 	data := fmt.Sprintf("action=getfilelist&props%%5Bid%%5D=%s&props%%5Bnoreload%%5D=true&popupid=filelistpopup", torrentId)
-
-	req, err := http.NewRequest("POST", fileListUrl.String(), strings.NewReader(data))
-	if err != nil {
-		return nil
-	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0")
+	req, _ := http.NewRequest("POST", "https://newinsane.info/ajax.php", strings.NewReader(data))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
 	req.Header.Set("X-Requested-With", "XMLHttpRequest")
 
-	body, err := s.DoAuthenticatedRequest(req)
+	body, _, err := s.Client.Do(req)
 	if err != nil {
 		return nil
 	}
@@ -198,12 +150,7 @@ func (s *NewInsaneSite) parseFilelist(body io.Reader) []site.File {
 }
 
 func (s *NewInsaneSite) Download(id string) (io.Reader, error) {
-	if err := s.ensureLoggedIn(); err != nil {
-		return nil, err
-	}
-
-	return site.GenericDownload(func(torrentID string) (*http.Request, error) {
-		downloadURL := s.BaseSite.SiteURL.JoinPath(fmt.Sprintf("download.php/%s/", torrentID))
-		return http.NewRequest("GET", downloadURL.String(), nil)
-	}, s.Client, id)
+	return s.Client.Download(func(torrentID string) (*http.Request, error) {
+		return http.NewRequest("GET", fmt.Sprintf("https://newinsane.info/download.php/%s/", torrentID), nil)
+	}, id)
 }

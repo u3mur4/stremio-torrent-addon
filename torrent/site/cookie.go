@@ -1,52 +1,71 @@
 package site
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
-	"time"
+	"sync"
 
-	"github.com/juju/persistent-cookiejar"
+	jujucookiejar "github.com/juju/persistent-cookiejar"
 )
 
-func NewClient(siteURL *url.URL, jarFile string) (*http.Client, error) {
-	jar, err := cookiejar.New(&cookiejar.Options{
-		Filename: jarFile,
+type SiteClient struct {
+	mu          sync.Mutex
+	siteURL     *url.URL
+	loginConfig LoginConfig
+	client      *http.Client
+}
+
+func NewSiteClient(siteURL *url.URL, loginConfig LoginConfig) (*SiteClient, error) {
+	jar, err := jujucookiejar.New(&jujucookiejar.Options{
+		Filename: siteURL.Host + ".json",
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &http.Client{Jar: jar}, nil
+
+	return &SiteClient{
+		siteURL:     siteURL,
+		loginConfig: loginConfig,
+		client:      &http.Client{Jar: jar},
+	}, nil
 }
 
-type LoginConfig struct {
-	Username        string
-	Password        string
-	SiteURL         *url.URL
-	FormFields      url.Values
-	LoginPath       string
-	RequiredCookies []string
-	Expiration      time.Duration
-}
+func (c *SiteClient) Do(req *http.Request) (io.ReadCloser, int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 
-func Login(client *http.Client, cfg LoginConfig) error {
-	formData := cfg.FormFields
-	if formData == nil {
-		formData = url.Values{
-			"username": {cfg.Username},
-			"password": {cfg.Password},
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	if resp.StatusCode == http.StatusUnauthorized {
+		resp.Body.Close()
+		if err := c.login(); err != nil {
+			return nil, resp.StatusCode, err
+		}
+		resp, err = c.client.Do(req)
+		if err != nil {
+			return nil, 0, err
 		}
 	}
 
-	loginURL := cfg.SiteURL.JoinPath(cfg.LoginPath)
+	return resp.Body, resp.StatusCode, nil
+}
+
+func (c *SiteClient) login() error {
+	loginURL := c.siteURL.JoinPath(c.loginConfig.LoginPath)
 	req, err := http.NewRequest("POST", loginURL.String(), nil)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.PostForm = formData
+	req.PostForm = c.loginConfig.FormFields
 
-	resp, err := client.Do(req)
+	resp, err := c.client.Do(req)
 	if err != nil {
 		return err
 	}
@@ -57,6 +76,36 @@ func Login(client *http.Client, cfg LoginConfig) error {
 	}
 
 	return nil
+}
+
+func (c *SiteClient) Download(buildRequest func(string) (*http.Request, error), torrentID string) (io.Reader, error) {
+	req, err := buildRequest(torrentID)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+
+	body, status, err := c.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer body.Close()
+
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("download failed with status %d", status)
+	}
+
+	data, _ := io.ReadAll(body)
+	return bytes.NewReader(data), nil
+}
+
+type LoginConfig struct {
+	Username   string
+	Password   string
+	SiteURL    *url.URL
+	FormFields url.Values
+	LoginPath  string
 }
 
 var (
