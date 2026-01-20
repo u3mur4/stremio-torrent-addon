@@ -18,7 +18,7 @@ type NewInsaneSite struct {
 func New(username, password string, languages, resolutions []string) site.Site {
 	siteURL, _ := url.ParseRequestURI("https://newinsane.info/")
 
-	client, _ := site.NewSiteClient(siteURL, site.LoginConfig{
+	client, err := site.NewSiteClient(siteURL, site.LoginConfig{
 		Username: username,
 		Password: password,
 		SiteURL:  siteURL,
@@ -29,6 +29,9 @@ func New(username, password string, languages, resolutions []string) site.Site {
 		},
 		LoginPath: "login.php",
 	})
+	if err != nil {
+		return nil
+	}
 
 	return &NewInsaneSite{Client: client}
 }

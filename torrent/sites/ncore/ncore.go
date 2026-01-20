@@ -21,7 +21,7 @@ type NCoreSite struct {
 func New(username, password string, languages, resolutions []string) site.Site {
 	siteURL, _ := url.ParseRequestURI("https://ncore.pro/")
 
-	client, _ := site.NewSiteClient(siteURL, site.LoginConfig{
+	client, err := site.NewSiteClient(siteURL, site.LoginConfig{
 		Username: username,
 		Password: password,
 		SiteURL:  siteURL,
@@ -34,6 +34,9 @@ func New(username, password string, languages, resolutions []string) site.Site {
 		},
 		LoginPath: "login.php",
 	})
+	if err != nil {
+		return nil
+	}
 
 	return &NCoreSite{Client: client}
 }

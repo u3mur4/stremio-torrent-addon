@@ -10,15 +10,15 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-// CachedResult wraps the result and the expiration time, now generic
-type CachedResult[T any] struct {
+// CacheEntry wraps the result and the expiration time, now generic
+type CacheEntry[T any] struct {
 	Result     T
 	Expiration time.Time
 }
 
 // Cache structure, now generic
 type MemoryCache[T any] struct {
-	cache      map[string]CachedResult[T]
+	cache      map[string]CacheEntry[T]
 	order      []string // To track the order of keys
 	mu         sync.Mutex
 	Expiration time.Duration
@@ -28,7 +28,7 @@ type MemoryCache[T any] struct {
 // NewMemoryCache initializes the cache with an expiration duration and a default limit of 1000
 func NewMemoryCache[T any]() *MemoryCache[T] {
 	return &MemoryCache[T]{
-		cache:      make(map[string]CachedResult[T]),
+		cache:      make(map[string]CacheEntry[T]),
 		order:      []string{},
 		Expiration: time.Hour,
 		Limit:      1000,
@@ -40,11 +40,11 @@ func (sc *MemoryCache[T]) Search(key string, fetcher func() T) T {
 	sc.mu.Lock()
 	defer sc.mu.Unlock()
 
-	logrus := logrus.WithField("key", key).WithField("cache", "memory")
+	log := logrus.WithField("key", key).WithField("cache", "memory")
 
 	// Check if the result exists in cache and is still valid
 	if cached, found := sc.cache[key]; found && time.Now().Before(cached.Expiration) {
-		logrus.Debug("cache hit")
+		log.Debug("cache hit")
 		return cached.Result
 	}
 
@@ -56,15 +56,15 @@ func (sc *MemoryCache[T]) Search(key string, fetcher func() T) T {
 		oldestKey := sc.order[0]
 		delete(sc.cache, oldestKey) // Remove the oldest entry from the cache
 		sc.order = sc.order[1:]     // Remove the oldest key from the order slice
-		logrus.Debug("evicted oldest entry")
+		log.Debug("evicted oldest entry")
 	}
 
 	// Store the new result in cache
-	sc.cache[key] = CachedResult[T]{
+	sc.cache[key] = CacheEntry[T]{
 		Result:     result,
 		Expiration: time.Now().Add(sc.Expiration),
 	}
-	logrus.Debug("new entry")
+	log.Debug("new entry")
 	sc.order = append(sc.order, key) // Add the new key to the end of the order slice
 
 	return result
@@ -87,7 +87,7 @@ func (fc *FileCache) Search(key string, expiration time.Duration, fetcher func()
 	fc.mu.Lock()
 	defer fc.mu.Unlock()
 
-	logrus := logrus.WithField("key", key).WithField("cache", "memory")
+	log := logrus.WithField("key", key).WithField("cache", "memory")
 
 	// Construct the full file path from cacheDir and id
 	filePath := filepath.Join(fc.cacheDir, key)
@@ -99,7 +99,7 @@ func (fc *FileCache) Search(key string, expiration time.Duration, fetcher func()
 
 		// If the file is still valid, open and return it
 		if time.Since(modTime) < expiration {
-			logrus.Debug("cache hit")
+			log.Debug("cache hit")
 			return filePath, nil
 		}
 	}
@@ -108,6 +108,8 @@ func (fc *FileCache) Search(key string, expiration time.Duration, fetcher func()
 }
 
 func (fc *FileCache) cacheAndReturnResult(key string, fetcher func() (io.Reader, error)) (string, error) {
+	log := logrus.WithField("key", key).WithField("cache", "file")
+
 	// Fetch new data
 	result, err := fetcher()
 	if err != nil {
@@ -129,6 +131,6 @@ func (fc *FileCache) cacheAndReturnResult(key string, fetcher func() (io.Reader,
 	}
 
 	// Re-open the file to return an io.Reader
-	logrus.WithField("key", key).WithField("cache", "file").Debug("new entry")
+	log.Debug("new entry")
 	return filePath, nil
 }

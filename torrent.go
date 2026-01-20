@@ -15,12 +15,12 @@ import (
 
 type TorrentServer struct {
 	client            *torrent.Client
-	torrents_dir      string
-	downloads_dir     string
-	torrentsCache     map[string]*torrent.Torrent
-	torrentsFileCache *mytorrent.FileCache
-	pausedTorrents    map[string]int
-	activeStreams     map[string]int
+	TorrentsDir       string
+	DownloadsDir      string
+	TorrentsCache     map[string]*torrent.Torrent
+	TorrentsFileCache *mytorrent.FileCache
+	PausedTorrents    map[string]int
+	ActiveStreams     map[string]int
 	mu                sync.Mutex
 }
 
@@ -35,42 +35,42 @@ func newTorrentClientConfig(dataDir string, listenPort int, seed bool) *torrent.
 	return config
 }
 
-func NewTorrentServer(download_dir, torrents_dir string) (*TorrentServer, error) {
-	client, err := torrent.NewClient(newTorrentClientConfig(download_dir, 42069, true))
+func NewTorrentServer(downloadsDir, torrentsDir string) (*TorrentServer, error) {
+	client, err := torrent.NewClient(newTorrentClientConfig(downloadsDir, 42069, true))
 	if err != nil {
 		return nil, err
 	}
 
 	return &TorrentServer{
 		client:            client,
-		torrents_dir:      torrents_dir,
-		downloads_dir:     download_dir,
-		torrentsCache:     map[string]*torrent.Torrent{},
-		torrentsFileCache: mytorrent.NewFileCache(torrents_dir),
-		pausedTorrents:    map[string]int{},
-		activeStreams:     map[string]int{},
+		TorrentsDir:       torrentsDir,
+		DownloadsDir:      downloadsDir,
+		TorrentsCache:     map[string]*torrent.Torrent{},
+		TorrentsFileCache: mytorrent.NewFileCache(torrentsDir),
+		PausedTorrents:    map[string]int{},
+		ActiveStreams:     map[string]int{},
 	}, nil
 }
 
 func (s *TorrentServer) GetTorrent(key string) (*torrent.Torrent, error) {
-	if torrent, ok := s.torrentsCache[key]; ok {
+	if torrent, ok := s.TorrentsCache[key]; ok {
 		return torrent, nil
 	}
 	return nil, fmt.Errorf("torrent %s not found", key)
 }
 
-type TorrentInfoItem struct {
+type TorrentInfo struct {
 	Key     string
 	Torrent *torrent.Torrent
 }
 
-func (s *TorrentServer) ListTorrents() []TorrentInfoItem {
+func (s *TorrentServer) ListTorrents() []TorrentInfo {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	items := make([]TorrentInfoItem, 0, len(s.torrentsCache))
-	for key, tr := range s.torrentsCache {
-		items = append(items, TorrentInfoItem{Key: key, Torrent: tr})
+	items := make([]TorrentInfo, 0, len(s.TorrentsCache))
+	for key, tr := range s.TorrentsCache {
+		items = append(items, TorrentInfo{Key: key, Torrent: tr})
 	}
 	return items
 }
@@ -87,12 +87,12 @@ func (s *TorrentServer) AddTorrent(key string, torrentPath string, download bool
 		go tr.DownloadAll()
 	}
 
-	s.torrentsCache[key] = tr
+	s.TorrentsCache[key] = tr
 	return tr, nil
 }
 
 func (s *TorrentServer) DeleteOldTorrentWithData(sites []SiteConfig) error {
-	files, err := os.ReadDir(s.torrents_dir)
+	files, err := os.ReadDir(s.TorrentsDir)
 	if err != nil {
 		return err
 	}
@@ -123,7 +123,7 @@ func (s *TorrentServer) DeleteOldTorrentWithData(sites []SiteConfig) error {
 		}
 
 		if now.Sub(info.ModTime()) > expiration {
-			torrentPath := filepath.Join(s.torrents_dir, file.Name())
+			torrentPath := filepath.Join(s.TorrentsDir, file.Name())
 			toDelete = append(toDelete, struct {
 				path       string
 				dataPath   string
@@ -137,7 +137,7 @@ func (s *TorrentServer) DeleteOldTorrentWithData(sites []SiteConfig) error {
 		return nil
 	}
 
-	tmpClient, err := torrent.NewClient(newTorrentClientConfig(s.downloads_dir, 42070, false))
+	tmpClient, err := torrent.NewClient(newTorrentClientConfig(s.DownloadsDir, 42070, false))
 	if err != nil {
 		return err
 	}
@@ -149,7 +149,7 @@ func (s *TorrentServer) DeleteOldTorrentWithData(sites []SiteConfig) error {
 			logrus.WithError(err).WithField("torrent", item.path).Warn("failed to add torrent")
 			continue
 		}
-		item.dataPath = filepath.Join(s.downloads_dir, t.Name())
+		item.dataPath = filepath.Join(s.DownloadsDir, t.Name())
 		logrus.WithField("torrent", item.path).WithField("data", item.dataPath).Info("deleting old torrent and data")
 
 		os.RemoveAll(item.path)
@@ -160,14 +160,14 @@ func (s *TorrentServer) DeleteOldTorrentWithData(sites []SiteConfig) error {
 }
 
 func (s *TorrentServer) LoadTorrents() error {
-	files, err := os.ReadDir(s.torrents_dir)
+	files, err := os.ReadDir(s.TorrentsDir)
 	if err != nil {
 		return err
 	}
 
 	for _, file := range files {
 		if !file.IsDir() {
-			torrentPath := filepath.Join(s.torrents_dir, file.Name())
+			torrentPath := filepath.Join(s.TorrentsDir, file.Name())
 			s.AddTorrent(file.Name(), torrentPath, true)
 		}
 	}
@@ -178,18 +178,18 @@ func (s *TorrentServer) StartStreaming(key string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	s.activeStreams[key]++
+	s.ActiveStreams[key]++
 
-	for k, tr := range s.torrentsCache {
-		if s.activeStreams[k] > 0 {
-			if oldLimit, paused := s.pausedTorrents[k]; paused {
+	for k, tr := range s.TorrentsCache {
+		if s.ActiveStreams[k] > 0 {
+			if oldLimit, paused := s.PausedTorrents[k]; paused {
 				logrus.WithField("key", k).Info("resuming active stream")
 				tr.SetMaxEstablishedConns(oldLimit)
-				delete(s.pausedTorrents, k)
+				delete(s.PausedTorrents, k)
 			}
-		} else if _, paused := s.pausedTorrents[k]; !paused {
+		} else if _, paused := s.PausedTorrents[k]; !paused {
 			logrus.WithField("key", k).Info("pausing background torrent during stream")
-			s.pausedTorrents[k] = tr.SetMaxEstablishedConns(0)
+			s.PausedTorrents[k] = tr.SetMaxEstablishedConns(0)
 		}
 	}
 }
@@ -198,12 +198,12 @@ func (s *TorrentServer) StopStreaming(key string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.activeStreams[key] > 0 {
-		s.activeStreams[key]--
+	if s.ActiveStreams[key] > 0 {
+		s.ActiveStreams[key]--
 	}
 
 	hasAnyActive := false
-	for _, count := range s.activeStreams {
+	for _, count := range s.ActiveStreams {
 		if count > 0 {
 			hasAnyActive = true
 			break
@@ -211,18 +211,18 @@ func (s *TorrentServer) StopStreaming(key string) {
 	}
 
 	if !hasAnyActive {
-		for k, oldLimit := range s.pausedTorrents {
-			if tr, ok := s.torrentsCache[k]; ok {
+		for k, oldLimit := range s.PausedTorrents {
+			if tr, ok := s.TorrentsCache[k]; ok {
 				logrus.WithField("key", k).Info("resuming background torrent (no active streams)")
 				tr.SetMaxEstablishedConns(oldLimit)
 			}
 		}
-		s.pausedTorrents = make(map[string]int)
-	} else if s.activeStreams[key] == 0 {
-		if tr, ok := s.torrentsCache[key]; ok {
-			if _, paused := s.pausedTorrents[key]; !paused {
+		s.PausedTorrents = make(map[string]int)
+	} else if s.ActiveStreams[key] == 0 {
+		if tr, ok := s.TorrentsCache[key]; ok {
+			if _, paused := s.PausedTorrents[key]; !paused {
 				logrus.WithField("key", key).Info("pausing previously active stream")
-				s.pausedTorrents[key] = tr.SetMaxEstablishedConns(0)
+				s.PausedTorrents[key] = tr.SetMaxEstablishedConns(0)
 			}
 		}
 	}
