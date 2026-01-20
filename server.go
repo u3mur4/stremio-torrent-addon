@@ -4,11 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +19,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 	"github.com/u3mur4/stremio-torrent-addon/torrent"
+	"github.com/u3mur4/stremio-torrent-addon/torrent/site"
 )
 
 type ManifestBehaviorHints struct {
@@ -72,8 +75,8 @@ func (a *AddonServer) Router() *gin.Engine {
 	})
 
 	engine.GET(":site/stream/:type/:id", func(c *gin.Context) {
-		site := c.Param("site")
-		req := torrent.SearchRequest{ContentType: c.Param("type")}
+		siteName := c.Param("site")
+		req := site.SearchRequest{ContentType: c.Param("type")}
 		id := strings.ReplaceAll(c.Param("id"), ".json", "")
 		split := strings.Split(id, ":")
 		req.ImdbID = split[0]
@@ -83,7 +86,7 @@ func (a *AddonServer) Router() *gin.Engine {
 		if len(split) > 2 {
 			req.Episode, _ = strconv.Atoi(split[2])
 		}
-		c.JSON(200, gin.H{"streams": a.Search(site, req)})
+		c.JSON(200, gin.H{"streams": a.Search(siteName, req)})
 	})
 
 	engine.HEAD("/:site/play/:torrent_id/:file_id", func(c *gin.Context) {
@@ -92,14 +95,15 @@ func (a *AddonServer) Router() *gin.Engine {
 			c.JSON(500, gin.H{"error": "Failed to retrieve torrent"})
 			return
 		}
-		fileID, _ := strconv.Atoi(c.Param("file_id"))
-		if fileID > len(tr.Files()) || fileID < 0 {
-			c.JSON(404, gin.H{"error": "Torrent does not contain this file"})
+
+		targetSeason, _ := strconv.Atoi(c.Param("file_id"))
+		file := selectFile(tr, targetSeason)
+		if file == nil {
+			c.JSON(404, gin.H{"error": "File not found in torrent"})
 			return
 		}
-		file := tr.Files()[fileID]
 		c.Header("Content-Length", fmt.Sprintf("%d", file.Length()))
-		c.Header("Content-Type", torrent.GetContentTypeFromExtension(file.DisplayPath()))
+		c.Header("Content-Type", site.GetContentTypeFromExtension(file.DisplayPath()))
 	})
 
 	engine.GET("/:site/play/:torrent_id/:file_id", func(c *gin.Context) {
@@ -108,14 +112,15 @@ func (a *AddonServer) Router() *gin.Engine {
 			c.JSON(500, gin.H{"error": "Failed to retrieve torrent"})
 			return
 		}
-		fileID, _ := strconv.Atoi(c.Param("file_id"))
-		if fileID > len(tr.Files()) || fileID < 0 {
-			c.JSON(404, gin.H{"error": "Torrent does not contain this file"})
+
+		targetSeason, _ := strconv.Atoi(c.Param("file_id"))
+		file := selectFile(tr, targetSeason)
+		if file == nil {
+			c.JSON(404, gin.H{"error": "File not found in torrent"})
 			return
 		}
 
-		file := tr.Files()[fileID]
-		contentType := torrent.GetContentTypeFromExtension(file.DisplayPath())
+		contentType := site.GetContentTypeFromExtension(file.DisplayPath())
 		fileLength := file.Length()
 
 		var reader io.Reader
@@ -284,7 +289,7 @@ func (a *AddonServer) Manifest(siteName string) Manifest {
 	}
 }
 
-func (a *AddonServer) Search(site string, request torrent.SearchRequest) []Stream {
+func (a *AddonServer) Search(site string, request site.SearchRequest) []Stream {
 	results := a.manager.Search(site, request)
 	streams := make([]Stream, 0, len(results))
 	for _, result := range results {
@@ -387,4 +392,77 @@ func formatDuration(d time.Duration) string {
 		return fmt.Sprintf("%dh %dm", hours, minutes)
 	}
 	return fmt.Sprintf("%dm", minutes)
+}
+
+func selectFile(tr *ts.Torrent, targetSeason int) *ts.File {
+	files := tr.Files()
+	if len(files) == 0 {
+		return nil
+	}
+
+	if targetSeason == 0 {
+		largest := files[0]
+		for _, f := range files[1:] {
+			if f.Length() > largest.Length() {
+				largest = f
+			}
+		}
+		return largest
+	}
+
+	type fileScore struct {
+		file  *ts.File
+		score int
+	}
+	var best *fileScore
+
+	re := regexp.MustCompile(`(?:[Ss](\d{2})(?:-(\d{2}))?)|(?:[Ee](\d{2})(?:-(\d{2}))?)`)
+	abs := func(a int) int { return int(math.Abs(float64(a))) }
+
+	for _, f := range files {
+		path := strings.ToLower(f.DisplayPath())
+		matches := re.FindAllStringSubmatch(path, -1)
+
+		var fileSeason int
+		var fileEpisode int
+		bestDiff := math.MaxInt32
+
+		for _, match := range matches {
+			if len(match[1]) > 0 {
+				s, _ := strconv.Atoi(match[1])
+				if abs(s-targetSeason) < bestDiff {
+					fileSeason = s
+					fileEpisode = 0
+					bestDiff = abs(s - targetSeason)
+				}
+			}
+			if len(match[3]) > 0 {
+				e, _ := strconv.Atoi(match[3])
+				if fileSeason == targetSeason && abs(e-fileEpisode) < bestDiff {
+					fileEpisode = e
+					bestDiff = abs(e - fileEpisode)
+				}
+			}
+		}
+
+		if fileSeason == targetSeason {
+			score := 100
+			if fileEpisode > 0 {
+				score += 50 - abs(fileEpisode-1)
+			}
+			if strings.Contains(path, "720p") {
+				score += 10
+			} else if strings.Contains(path, "1080p") {
+				score += 20
+			}
+			if best == nil || score > best.score {
+				best = &fileScore{file: f, score: score}
+			}
+		}
+	}
+
+	if best != nil {
+		return best.file
+	}
+	return files[0]
 }

@@ -18,6 +18,7 @@ type SearchResult struct {
 
 type TorrentDetails interface {
 	GetID() string
+	GetFileId() string
 	GetReleaseName() string
 	GetSize() (int64, error)
 	GetSizeString() string
@@ -26,12 +27,6 @@ type TorrentDetails interface {
 	GetLanguages() []string
 	GetResolution() string
 	GetSeasonAndEpisode() ([]int, []int)
-}
-
-type FileSelector interface {
-	TorrentDetails
-	GetFiles() []File
-	SelectFile(season, episode int) string
 }
 
 type File struct {

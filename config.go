@@ -3,7 +3,9 @@ package main
 import (
 	"os"
 
-	"github.com/u3mur4/stremio-torrent-addon/torrent"
+	"github.com/u3mur4/stremio-torrent-addon/torrent/site"
+	"github.com/u3mur4/stremio-torrent-addon/torrent/sites/ncore"
+	"github.com/u3mur4/stremio-torrent-addon/torrent/sites/newinsane"
 	"gopkg.in/yaml.v3"
 )
 
@@ -16,12 +18,12 @@ type SiteConfig struct {
 	Expiration  string   `yaml:"expiration"`
 }
 
-func (s *SiteConfig) TorrentSite() torrent.Site {
+func (s *SiteConfig) TorrentSite() site.Site {
 	if s.Type == "newinsane" {
-		return torrent.NewNewInsaneSite(s.Username, s.Password, s.Languages, s.Resolutions)
+		return newinsane.New(s.Username, s.Password, s.Languages, s.Resolutions)
 	}
 	if s.Type == "ncore" {
-		return torrent.NewNCoreSite(s.Username, s.Password, s.Languages, s.Resolutions)
+		return ncore.New(s.Username, s.Password, s.Languages, s.Resolutions)
 	}
 
 	panic("unknown site type")

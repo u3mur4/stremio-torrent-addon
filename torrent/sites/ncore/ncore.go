@@ -90,8 +90,15 @@ func (s *NCoreSite) ParseResults(body io.Reader) ([]site.TorrentDetails, error) 
 			sizeStr := row.Find(".box_meret2").Text()
 			sizeBytes, _ := site.ParseSizeString(sizeStr)
 
+			seasons, _ := site.ParseSeasonsAndEpisodes(releaseName)
+			fileId := "0"
+			if len(seasons) > 0 {
+				fileId = fmt.Sprintf("%d", seasons[0])
+			}
+
 			results = append(results, &site.GenericDetails{
 				ID:          id,
+				FileId:      fileId,
 				ReleaseName: releaseName,
 				Size:        sizeStr,
 				SizeBytes:   sizeBytes,

@@ -67,12 +67,10 @@ func GenericSearch(site SiteParser, request SearchRequest, opts SearchOptions, s
 	results := make([]SearchResult, len(ranked))
 	for i, d := range ranked {
 		id := d.GetID()
-		if fs, ok := d.(FileSelector); ok {
-			id = fs.SelectFile(request.Season, request.Episode)
-		}
+		fileId := d.GetFileId()
 		results[i] = SearchResult{
-			Id:          d.GetID(),
-			FileId:      id,
+			Id:          id,
+			FileId:      fileId,
 			Description: BuildDescription(d.GetReleaseName(), d.GetSizeString(), d.GetSeeders(), d.GetLeechers()),
 		}
 	}
