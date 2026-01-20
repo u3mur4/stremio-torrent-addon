@@ -10,13 +10,13 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
-	"github.com/u3mur4/stremio-torrent-addon/ssl"
+	"github.com/u3mur4/stremio-torrent-addon/addon"
 )
 
 type CLI struct {
 	config string
-	cfg    *Config
-	addon  *AddonServer
+	cfg    *addon.Config
+	addon  *addon.AddonServer
 }
 
 func (c *CLI) exitOnErr(err error) {
@@ -64,11 +64,11 @@ func (c *CLI) setupDNSAndCerts() (string, string) {
 
 	u, _ := url.Parse(c.cfg.Url)
 	domain := u.Hostname()
-	localIP, _ := ssl.GetLocalIP()
+	localIP, _ := addon.GetLocalIP()
 	cachedIP := c.readCachedDNSIP()
 
 	if localIP != cachedIP {
-		c.exitOnErr(ssl.UpdateDNS(domain, c.cfg.DesecToken, localIP))
+		c.exitOnErr(addon.UpdateDNS(domain, c.cfg.DesecToken, localIP))
 		c.cacheDNSIP(localIP)
 		time.Sleep(15 * time.Second)
 	}
@@ -77,13 +77,13 @@ func (c *CLI) setupDNSAndCerts() (string, string) {
 	certPath := filepath.Join(certDir, "cert.crt")
 	keyPath := filepath.Join(certDir, "cert.key")
 
-	if !ssl.CertExistsAndValid(certPath, 30) {
-		certs, err := ssl.ObtainCert(domain, c.cfg.DesecToken)
+	if !addon.CertExistsAndValid(certPath, 30) {
+		certs, err := addon.ObtainCert(domain, c.cfg.DesecToken)
 		c.exitOnErr(err)
-		c.exitOnErr(ssl.SaveCerts(certPath, keyPath, certs))
+		c.exitOnErr(addon.SaveCerts(certPath, keyPath, certs))
 	}
 
-	go ssl.RenewalLoop(certPath, keyPath, domain, c.cfg.DesecToken)
+	go addon.RenewalLoop(certPath, keyPath, domain, c.cfg.DesecToken)
 	logrus.Infof("Starting HTTPS server on %s", domain)
 	return certPath, keyPath
 }
@@ -96,10 +96,10 @@ func (c *CLI) run() {
 	}
 
 	var err error
-	c.addon, err = NewAddonServerFromConfig(c.config)
+	c.addon, err = addon.NewAddonServerFromConfig(c.config)
 	c.exitOnErr(err)
 
-	c.cfg, err = LoadConfig(c.config)
+	c.cfg, err = addon.LoadConfig(c.config)
 	c.exitOnErr(err)
 
 	certPath, keyPath := c.setupDNSAndCerts()

@@ -1,4 +1,4 @@
-package main
+package addon
 
 import (
 	"fmt"
@@ -10,7 +10,7 @@ import (
 
 	"github.com/anacrolix/torrent"
 	"github.com/sirupsen/logrus"
-	mysite "github.com/u3mur4/stremio-torrent-addon/site"
+	"github.com/u3mur4/stremio-torrent-addon/site"
 )
 
 type TorrentServer struct {
@@ -18,7 +18,7 @@ type TorrentServer struct {
 	TorrentsDir       string
 	DownloadsDir      string
 	TorrentsCache     map[string]*torrent.Torrent
-	TorrentsFileCache *mysite.FileCache
+	TorrentsFileCache *site.FileCache
 	PausedTorrents    map[string]int
 	ActiveStreams     map[string]int
 	mu                sync.Mutex
@@ -46,7 +46,7 @@ func NewTorrentServer(downloadsDir, torrentsDir string) (*TorrentServer, error) 
 		TorrentsDir:       torrentsDir,
 		DownloadsDir:      downloadsDir,
 		TorrentsCache:     map[string]*torrent.Torrent{},
-		TorrentsFileCache: mysite.NewFileCache(torrentsDir),
+		TorrentsFileCache: site.NewFileCache(torrentsDir),
 		PausedTorrents:    map[string]int{},
 		ActiveStreams:     map[string]int{},
 	}, nil
@@ -99,7 +99,7 @@ func (s *TorrentServer) DeleteOldTorrentWithData(sites []SiteConfig) error {
 
 	siteExpirations := make(map[string]time.Duration)
 	for _, s := range sites {
-		siteExpirations[s.Type] = mysite.ParseExpiration(s.Expiration)
+		siteExpirations[s.Type] = site.ParseExpiration(s.Expiration)
 	}
 
 	now := time.Now()
