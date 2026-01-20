@@ -1,4 +1,4 @@
-package torrent
+package site
 
 import (
 	"fmt"
@@ -7,26 +7,25 @@ import (
 	"time"
 
 	"github.com/sirupsen/logrus"
-	"github.com/u3mur4/stremio-torrent-addon/torrent/site"
 )
 
 type Manager struct {
-	sites           map[string]site.Site
-	searchCache     *MemoryCache[[]site.SearchResult]
+	sites           map[string]Site
+	searchCache     *MemoryCache[[]SearchResult]
 	torrentCache    *FileCache
 	siteExpirations map[string]time.Duration
 }
 
 func NewManager(torrentsDir string, siteExpirations map[string]time.Duration) *Manager {
 	return &Manager{
-		sites:           make(map[string]site.Site),
-		searchCache:     NewMemoryCache[[]site.SearchResult](),
+		sites:           make(map[string]Site),
+		searchCache:     NewMemoryCache[[]SearchResult](),
 		torrentCache:    NewFileCache(torrentsDir),
 		siteExpirations: siteExpirations,
 	}
 }
 
-func (m *Manager) Register(name string, s site.Site) {
+func (m *Manager) Register(name string, s Site) {
 	m.sites[name] = s
 }
 
@@ -38,11 +37,11 @@ func (m *Manager) GetExpiration(site string) time.Duration {
 	return expiration
 }
 
-func (m *Manager) Search(siteName string, request site.SearchRequest) []site.SearchResult {
+func (m *Manager) Search(siteName string, request SearchRequest) []SearchResult {
 	torrentSite, ok := m.sites[siteName]
 	if !ok {
 		logrus.WithField("site", siteName).Warn("unknown torrent site")
-		return []site.SearchResult{}
+		return []SearchResult{}
 	}
 
 	cacheKey := request.ImdbID
@@ -50,7 +49,7 @@ func (m *Manager) Search(siteName string, request site.SearchRequest) []site.Sea
 		cacheKey += fmt.Sprintf("/%d/%d", request.Season, request.Episode)
 	}
 
-	return m.searchCache.Search(cacheKey, func() []site.SearchResult {
+	return m.searchCache.Search(cacheKey, func() []SearchResult {
 		return torrentSite.Search(request)
 	})
 }

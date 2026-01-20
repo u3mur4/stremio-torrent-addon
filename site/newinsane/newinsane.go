@@ -8,7 +8,7 @@ import (
 	"regexp"
 
 	"github.com/PuerkitoBio/goquery"
-	"github.com/u3mur4/stremio-torrent-addon/torrent/site"
+	"github.com/u3mur4/stremio-torrent-addon/site"
 )
 
 type NewInsaneSite struct {

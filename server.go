@@ -18,8 +18,7 @@ import (
 	ts "github.com/anacrolix/torrent"
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
-	"github.com/u3mur4/stremio-torrent-addon/torrent"
-	"github.com/u3mur4/stremio-torrent-addon/torrent/site"
+	"github.com/u3mur4/stremio-torrent-addon/site"
 )
 
 type ManifestBehaviorHints struct {
@@ -62,7 +61,7 @@ type torrentRow struct {
 }
 
 type AddonServer struct {
-	manager *torrent.Manager
+	manager *site.Manager
 	server  *TorrentServer
 	config  *Config
 }
@@ -150,8 +149,8 @@ func (a *AddonServer) Router() *gin.Engine {
 		torrents := a.server.ListTorrents()
 
 		expirations := make(map[string]time.Duration)
-		for _, site := range a.config.Sites {
-			expirations[site.Type] = torrent.ParseExpiration(site.Expiration)
+		for _, s := range a.config.Sites {
+			expirations[s.Type] = site.ParseExpiration(s.Expiration)
 		}
 
 		infos := make([]torrentRow, 0, len(torrents))
@@ -258,13 +257,13 @@ func NewAddonServerFromConfig(configPath string) (*AddonServer, error) {
 	server.LoadTorrents()
 
 	expirations := make(map[string]time.Duration)
-	for _, site := range config.Sites {
-		expirations[site.Type] = torrent.ParseExpiration(site.Expiration)
+	for _, s := range config.Sites {
+		expirations[s.Type] = site.ParseExpiration(s.Expiration)
 	}
 
-	manager := torrent.NewManager(config.TorrentsDir, expirations)
-	for _, site := range config.Sites {
-		manager.Register(site.Type, site.TorrentSite())
+	manager := site.NewManager(config.TorrentsDir, expirations)
+	for _, s := range config.Sites {
+		manager.Register(s.Type, s.TorrentSite())
 	}
 
 	return &AddonServer{manager: manager, server: server, config: config}, nil

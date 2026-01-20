@@ -3,9 +3,9 @@ package main
 import (
 	"os"
 
-	"github.com/u3mur4/stremio-torrent-addon/torrent/site"
-	"github.com/u3mur4/stremio-torrent-addon/torrent/sites/ncore"
-	"github.com/u3mur4/stremio-torrent-addon/torrent/sites/newinsane"
+	"github.com/u3mur4/stremio-torrent-addon/site"
+	"github.com/u3mur4/stremio-torrent-addon/site/ncore"
+	"github.com/u3mur4/stremio-torrent-addon/site/newinsane"
 	"gopkg.in/yaml.v3"
 )
 
