@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 
 	jujucookiejar "github.com/juju/persistent-cookiejar"
@@ -15,6 +16,7 @@ type SiteClient struct {
 	mu          sync.Mutex
 	siteURL     *url.URL
 	loginConfig LoginConfig
+	jar         *jujucookiejar.Jar
 	client      *http.Client
 }
 
@@ -29,6 +31,7 @@ func NewSiteClient(siteURL *url.URL, loginConfig LoginConfig) (*SiteClient, erro
 	return &SiteClient{
 		siteURL:     siteURL,
 		loginConfig: loginConfig,
+		jar:         jar,
 		client:      &http.Client{Jar: jar},
 	}, nil
 }
@@ -48,29 +51,25 @@ func (c *SiteClient) Do(req *http.Request) (io.ReadCloser, int, error) {
 		return nil, 0, err
 	}
 
+	_ = c.jar.Save()
+
 	return resp.Body, resp.StatusCode, nil
 }
 
 func (c *SiteClient) isAuthenticated() bool {
 	cookies := c.client.Jar.Cookies(c.siteURL)
-	for key := range c.loginConfig.FormFields {
-		for _, cookie := range cookies {
-			if cookie.Name == key {
-				return true
-			}
-		}
-	}
-	return false
+	return len(cookies) > 0
 }
 
 func (c *SiteClient) login() error {
 	loginURL := c.siteURL.JoinPath(c.loginConfig.LoginPath)
-	req, err := http.NewRequest("POST", loginURL.String(), nil)
+	data := c.loginConfig.FormFields.Encode()
+	req, err := http.NewRequest("POST", loginURL.String(), strings.NewReader(data))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.PostForm = c.loginConfig.FormFields
+	req.Header.Set("Content-Length", fmt.Sprintf("%d", len(data)))
 
 	resp, err := c.client.Do(req)
 	if err != nil {
@@ -81,6 +80,8 @@ func (c *SiteClient) login() error {
 	if resp.StatusCode != http.StatusOK {
 		return ErrLoginFailed
 	}
+
+	_ = c.jar.Save()
 
 	return nil
 }
