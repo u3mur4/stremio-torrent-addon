@@ -30,7 +30,7 @@ func (d *NCoreTorrentDetails) ToResult() SearchResult {
 	return SearchResult{
 		Id:          d.TorrentID,
 		FileId:      d.TorrentID,
-		Description: BuildNCoreDescription(d.TorrentID, d.ReleaseName, d.Size, d.Seeders, d.Leechers, ParseResolution(d.ReleaseName), ParseLanguages(d.ReleaseName)),
+		Description: BuildDescription(d.ReleaseName, d.Size, d.Seeders, d.Leechers),
 	}
 }
 

@@ -47,7 +47,7 @@ func (d *NewInsaneTorrentDetails) ToResult(request SearchRequest) SearchResult {
 	return SearchResult{
 		Id:          d.TorrentID,
 		FileId:      fmt.Sprintf("%d", d.FileId(request.Season, request.Episode)),
-		Description: BuildNewInsaneDescription(d.ReleaseName, d.Size, d.Languages(), d.Resolution(), d.Seeders),
+		Description: BuildDescription(d.ReleaseName, d.Size, parseInt(d.Seeders), parseInt(d.Leechers)),
 	}
 }
 
