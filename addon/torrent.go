@@ -179,19 +179,7 @@ func (s *TorrentServer) Prioritize(key string) {
 	defer s.mu.Unlock()
 
 	s.ActiveStreams[key]++
-
-	for k, tr := range s.TorrentsCache {
-		if s.ActiveStreams[k] > 0 {
-			if oldLimit, paused := s.PausedTorrents[k]; paused {
-				logrus.WithField("key", k).Info("resuming active stream")
-				tr.SetMaxEstablishedConns(oldLimit)
-				delete(s.PausedTorrents, k)
-			}
-		} else if _, paused := s.PausedTorrents[k]; !paused {
-			logrus.WithField("key", k).Info("pausing background torrent during stream")
-			s.PausedTorrents[k] = tr.SetMaxEstablishedConns(0)
-		}
-	}
+	s.syncTorrentsState()
 }
 
 func (s *TorrentServer) Deprioritize(key string) {
@@ -201,28 +189,35 @@ func (s *TorrentServer) Deprioritize(key string) {
 	if s.ActiveStreams[key] > 0 {
 		s.ActiveStreams[key]--
 	}
+	s.syncTorrentsState()
+}
 
-	hasAnyActive := false
+func (s *TorrentServer) hasActiveStreams() bool {
 	for _, count := range s.ActiveStreams {
 		if count > 0 {
-			hasAnyActive = true
-			break
+			return true
 		}
 	}
+	return false
+}
 
-	if !hasAnyActive {
-		for k, oldLimit := range s.PausedTorrents {
-			if tr, ok := s.TorrentsCache[k]; ok {
-				logrus.WithField("key", k).Info("resuming background torrent (no active streams)")
-				tr.SetMaxEstablishedConns(oldLimit)
+func (s *TorrentServer) syncTorrentsState() {
+	anyActive := s.hasActiveStreams()
+
+	for k, tr := range s.TorrentsCache {
+		isActive := s.ActiveStreams[k] > 0
+		oldLimit, paused := s.PausedTorrents[k]
+
+		if anyActive && !isActive {
+			if !paused {
+				logrus.WithField("key", k).Info("pausing background torrent")
+				s.PausedTorrents[k] = tr.SetMaxEstablishedConns(0)
 			}
-		}
-		s.PausedTorrents = make(map[string]int)
-	} else if s.ActiveStreams[key] == 0 {
-		if tr, ok := s.TorrentsCache[key]; ok {
-			if _, paused := s.PausedTorrents[key]; !paused {
-				logrus.WithField("key", key).Info("pausing previously active stream")
-				s.PausedTorrents[key] = tr.SetMaxEstablishedConns(0)
+		} else {
+			if paused {
+				logrus.WithField("key", k).Info("resuming torrent")
+				tr.SetMaxEstablishedConns(oldLimit)
+				delete(s.PausedTorrents, k)
 			}
 		}
 	}
