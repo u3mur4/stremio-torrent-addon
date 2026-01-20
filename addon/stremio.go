@@ -35,7 +35,7 @@ type Stream struct {
 	BehaviorHints StreamBehaviorHints `json:"behaviorHints"`
 }
 
-func (a *Server) Manifest(siteName string) Manifest {
+func (a *Addon) Manifest(siteName string) Manifest {
 	return Manifest{
 		ID: fmt.Sprintf("torrent.%s", siteName),
 		BehaviorHints: ManifestBehaviorHints{
@@ -54,7 +54,7 @@ func (a *Server) Manifest(siteName string) Manifest {
 	}
 }
 
-func (a *Server) Search(site string, request site.SearchRequest) []Stream {
+func (a *Addon) Search(site string, request site.SearchRequest) []Stream {
 	results := a.service.Search(site, request)
 	streams := make([]Stream, 0, len(results))
 	for _, result := range results {

@@ -12,13 +12,13 @@ import (
 	"github.com/u3mur4/stremio-torrent-addon/site"
 )
 
-type Server struct {
+type Addon struct {
 	service       *site.Service
 	torrentServer *TorrentServer
 	config        *Config
 }
 
-func New(configPath string) (*Server, error) {
+func New(configPath string) (*Addon, error) {
 	config, err := LoadConfig(configPath)
 	if err != nil {
 		logrus.Fatalf("Failed to load config: %v", err)
@@ -49,10 +49,10 @@ func New(configPath string) (*Server, error) {
 		service.Register(s.Type, s.TorrentSite())
 	}
 
-	return &Server{service: service, torrentServer: server, config: config}, nil
+	return &Addon{service: service, torrentServer: server, config: config}, nil
 }
 
-func (a *Server) Run() error {
+func (a *Addon) Run() error {
 	gin.SetMode(gin.ReleaseMode)
 
 	certPath := ""
@@ -102,7 +102,7 @@ func (a *Server) Run() error {
 	return engine.Run(":8443")
 }
 
-func (a *Server) Torrent(site, torrentID string, download bool) (*ts.Torrent, error) {
+func (a *Addon) Torrent(site, torrentID string, download bool) (*ts.Torrent, error) {
 	key := fmt.Sprintf("%s_%s", site, torrentID)
 	if tr, err := a.torrentServer.GetTorrent(key); err == nil {
 		return tr, nil

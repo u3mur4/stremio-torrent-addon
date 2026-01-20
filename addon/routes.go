@@ -15,7 +15,7 @@ import (
 	"github.com/u3mur4/stremio-torrent-addon/site"
 )
 
-func (a *Server) Router() *gin.Engine {
+func (a *Addon) Router() *gin.Engine {
 	engine := gin.Default()
 
 	engine.GET(":site/manifest.json", handleManifest(a))
@@ -27,13 +27,13 @@ func (a *Server) Router() *gin.Engine {
 	return engine
 }
 
-func handleManifest(a *Server) gin.HandlerFunc {
+func handleManifest(a *Addon) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.JSON(200, a.Manifest(c.Param("site")))
 	}
 }
 
-func handleStream(a *Server) gin.HandlerFunc {
+func handleStream(a *Addon) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		siteName := c.Param("site")
 		req := site.SearchRequest{ContentType: c.Param("type")}
@@ -50,7 +50,7 @@ func handleStream(a *Server) gin.HandlerFunc {
 	}
 }
 
-func handlePlayHead(a *Server) gin.HandlerFunc {
+func handlePlayHead(a *Addon) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tr, err := a.Torrent(c.Param("site"), c.Param("torrent_id"), false)
 		if err != nil || c.Param("file_id") == "" {
@@ -69,7 +69,7 @@ func handlePlayHead(a *Server) gin.HandlerFunc {
 	}
 }
 
-func handlePlayGet(a *Server) gin.HandlerFunc {
+func handlePlayGet(a *Addon) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tr, err := a.Torrent(c.Param("site"), c.Param("torrent_id"), true)
 		if err != nil {
@@ -111,7 +111,7 @@ func handlePlayGet(a *Server) gin.HandlerFunc {
 	}
 }
 
-func handleTorrents(a *Server) gin.HandlerFunc {
+func handleTorrents(a *Addon) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		torrents := a.torrentServer.ListTorrents()
 

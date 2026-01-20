@@ -12,11 +12,11 @@ func main() {
 		Long:  "A torrent addon for Stremio that proxies multiple torrent sites.",
 		Run: func(cmd *cobra.Command, args []string) {
 			configPath, _ := cmd.Flags().GetString("config")
-			server, err := addon.New(configPath)
+			addon, err := addon.New(configPath)
 			if err != nil {
 				panic(err)
 			}
-			if err := server.Run(); err != nil {
+			if err := addon.Run(); err != nil {
 				panic(err)
 			}
 		},
