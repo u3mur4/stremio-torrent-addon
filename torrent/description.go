@@ -33,7 +33,7 @@ func (b *DescriptionBuilder) Res(resolution string) *DescriptionBuilder {
 }
 
 func (b *DescriptionBuilder) Size(size string) *DescriptionBuilder {
-	b.b.WriteString(" | ")
+	b.b.WriteString("\n💾 ")
 	b.b.WriteString(size)
 	return b
 }
@@ -47,7 +47,6 @@ func (b *DescriptionBuilder) SeedersLeechers(seeders, leechers int) *Description
 }
 
 func (b *DescriptionBuilder) Title(title string) *DescriptionBuilder {
-	b.b.WriteString("\n")
 	b.b.WriteString(title)
 	return b
 }
@@ -75,7 +74,7 @@ func (b *DescriptionBuilder) String() string {
 
 func BuildNCoreDescription(torrentID, releaseName, size string, seeders, leechers int, resolution string, languages []string) string {
 	b := NewDescriptionBuilder()
-	b.Site("nCore 🟢").Title(releaseName).Size(size)
+	b.Title(releaseName).Size(size)
 	if resolution != "" {
 		b.b.WriteString(" [")
 		b.b.WriteString(resolution)
@@ -90,7 +89,10 @@ func BuildNCoreDescription(torrentID, releaseName, size string, seeders, leecher
 			b.b.WriteString(" 🇬🇧")
 		}
 	}
-	b.SeedersLeechers(seeders, leechers)
+	b.b.WriteString(" | 👤 S:")
+	b.b.WriteString(strconv.Itoa(seeders))
+	b.b.WriteString(" L:")
+	b.b.WriteString(strconv.Itoa(leechers))
 	return b.String()
 }
 
