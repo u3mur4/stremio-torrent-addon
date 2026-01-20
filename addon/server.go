@@ -13,7 +13,7 @@ import (
 )
 
 type Server struct {
-	manager       *site.Manager
+	service       *site.Service
 	torrentServer *TorrentServer
 	config        *Config
 }
@@ -44,12 +44,12 @@ func New(configPath string) (*Server, error) {
 		expirations[s.Type] = site.ParseExpiration(s.Expiration)
 	}
 
-	manager := site.NewManager(config.TorrentsDir, expirations)
+	service := site.NewService(config.TorrentsDir, expirations)
 	for _, s := range config.Sites {
-		manager.Register(s.Type, s.TorrentSite())
+		service.Register(s.Type, s.TorrentSite())
 	}
 
-	return &Server{manager: manager, torrentServer: server, config: config}, nil
+	return &Server{service: service, torrentServer: server, config: config}, nil
 }
 
 func (a *Server) Run() error {
@@ -107,7 +107,7 @@ func (a *Server) Torrent(site, torrentID string, download bool) (*ts.Torrent, er
 	if tr, err := a.torrentServer.GetTorrent(key); err == nil {
 		return tr, nil
 	}
-	torrentPath, err := a.manager.Torrent(site, torrentID, download)
+	torrentPath, err := a.service.Torrent(site, torrentID, download)
 	if err != nil {
 		return nil, err
 	}

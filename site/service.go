@@ -9,15 +9,15 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-type Manager struct {
+type Service struct {
 	sites           map[string]Site
 	searchCache     *MemoryCache[[]SearchResult]
 	torrentCache    *FileCache
 	siteExpirations map[string]time.Duration
 }
 
-func NewManager(torrentsDir string, siteExpirations map[string]time.Duration) *Manager {
-	return &Manager{
+func NewService(torrentsDir string, siteExpirations map[string]time.Duration) *Service {
+	return &Service{
 		sites:           make(map[string]Site),
 		searchCache:     NewMemoryCache[[]SearchResult](),
 		torrentCache:    NewFileCache(torrentsDir),
@@ -25,20 +25,20 @@ func NewManager(torrentsDir string, siteExpirations map[string]time.Duration) *M
 	}
 }
 
-func (m *Manager) Register(name string, s Site) {
-	m.sites[name] = s
+func (s *Service) Register(name string, sSite Site) {
+	s.sites[name] = sSite
 }
 
-func (m *Manager) GetExpiration(site string) time.Duration {
-	expiration := m.siteExpirations[site]
+func (s *Service) GetExpiration(site string) time.Duration {
+	expiration := s.siteExpirations[site]
 	if expiration == 0 {
 		return DefaultExpiration
 	}
 	return expiration
 }
 
-func (m *Manager) Search(siteName string, request SearchRequest) []SearchResult {
-	torrentSite, ok := m.sites[siteName]
+func (s *Service) Search(siteName string, request SearchRequest) []SearchResult {
+	torrentSite, ok := s.sites[siteName]
 	if !ok {
 		logrus.WithField("site", siteName).Warn("unknown torrent site")
 		return []SearchResult{}
@@ -49,13 +49,13 @@ func (m *Manager) Search(siteName string, request SearchRequest) []SearchResult 
 		cacheKey += fmt.Sprintf("/%d/%d", request.Season, request.Episode)
 	}
 
-	return m.searchCache.Search(cacheKey, func() []SearchResult {
+	return s.searchCache.Search(cacheKey, func() []SearchResult {
 		return torrentSite.Search(request)
 	})
 }
 
-func (m *Manager) Torrent(siteName, id string, cache bool) (string, error) {
-	torrentSite, ok := m.sites[siteName]
+func (s *Service) Torrent(siteName, id string, cache bool) (string, error) {
+	torrentSite, ok := s.sites[siteName]
 	if !ok {
 		err := fmt.Errorf("unknown torrent site")
 		logrus.WithField("site", siteName).WithError(err).Warn("attempted to access unknown torrent site")
@@ -63,12 +63,12 @@ func (m *Manager) Torrent(siteName, id string, cache bool) (string, error) {
 	}
 
 	if cache {
-		expiration := m.siteExpirations[siteName]
+		expiration := s.siteExpirations[siteName]
 		if expiration == 0 {
 			expiration = DefaultExpiration
 		}
 		key := fmt.Sprintf("%s_%s", siteName, id)
-		return m.torrentCache.Search(key, expiration, func() (io.Reader, error) {
+		return s.torrentCache.Search(key, expiration, func() (io.Reader, error) {
 			return torrentSite.Download(id)
 		})
 	}

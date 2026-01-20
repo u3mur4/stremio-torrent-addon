@@ -55,7 +55,7 @@ func (a *Server) Manifest(siteName string) Manifest {
 }
 
 func (a *Server) Search(site string, request site.SearchRequest) []Stream {
-	results := a.manager.Search(site, request)
+	results := a.service.Search(site, request)
 	streams := make([]Stream, 0, len(results))
 	for _, result := range results {
 		streams = append(streams, Stream{
