@@ -15,9 +15,9 @@ import (
 
 type NewInsaneSite struct {
 	*site.BaseSite
-	CookieCache *site.CookieCache
-	Username    string
-	Password    string
+	Client   *http.Client
+	Username string
+	Password string
 }
 
 func New(username, password string, languages, resolutions []string) site.Site {
@@ -26,22 +26,18 @@ func New(username, password string, languages, resolutions []string) site.Site {
 	return &NewInsaneSite{
 		BaseSite: site.NewBaseSite(site.SiteConfig{
 			SiteURL:    siteURL,
-			CacheDir:   "/tmp/newinsane-cache",
-			CookieName: "newinsane.cookiejar",
+			CookieName: "newinsane.json",
 			Languages:  languages,
 		}),
-		CookieCache: site.NewCookieCache("/tmp/newinsane-cache"),
-		Username:    username,
-		Password:    password,
 	}
 }
 
 func (s *NewInsaneSite) ensureLoggedIn() error {
-	if s.BaseSite.Client != nil {
+	if s.Client != nil {
 		return nil
 	}
 
-	client, err := s.CookieCache.GetClient(s.BaseSite.SiteURL, "newinsane.cookiejar", 0, nil)
+	client, err := site.NewClient(s.BaseSite.SiteURL, s.BaseSite.SiteURL.Host+".json")
 	if err != nil {
 		return err
 	}
@@ -55,14 +51,13 @@ func (s *NewInsaneSite) ensureLoggedIn() error {
 			"password":  {s.Password},
 			"notsecure": {"1"},
 		},
-		LoginPath:       "login.php",
-		RequiredCookies: []string{"pass"},
+		LoginPath: "login.php",
 	})
 	if err != nil {
 		return err
 	}
 
-	s.BaseSite.Client = client
+	s.Client = client
 	return nil
 }
 
@@ -90,6 +85,19 @@ func (s *NewInsaneSite) Search(request site.SearchRequest) []site.SearchResult {
 
 		return s.DoAuthenticatedRequest(req)
 	})
+}
+
+func (s *NewInsaneSite) DoAuthenticatedRequest(req *http.Request) (io.ReadCloser, error) {
+	if s.Client == nil {
+		return nil, site.ErrNoSessionCookie
+	}
+
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+	resp, err := s.Client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	return resp.Body, nil
 }
 
 func (s *NewInsaneSite) postProcess(details []site.TorrentDetails) {
@@ -197,5 +205,5 @@ func (s *NewInsaneSite) Download(id string) (io.Reader, error) {
 	return site.GenericDownload(func(torrentID string) (*http.Request, error) {
 		downloadURL := s.BaseSite.SiteURL.JoinPath(fmt.Sprintf("download.php/%s/", torrentID))
 		return http.NewRequest("GET", downloadURL.String(), nil)
-	}, s.BaseSite.Client, id)
+	}, s.Client, id)
 }

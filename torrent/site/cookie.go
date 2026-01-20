@@ -3,29 +3,19 @@ package site
 import (
 	"fmt"
 	"net/http"
-	"net/http/cookiejar"
 	"net/url"
-	"strings"
-	"sync"
 	"time"
 
-	"github.com/sirupsen/logrus"
+	"github.com/juju/persistent-cookiejar"
 )
 
-type CookieCache struct {
-	cacheDir string
-	mu       sync.Mutex
-}
-
-func NewCookieCache(cacheDir string) *CookieCache {
-	return &CookieCache{cacheDir: cacheDir}
-}
-
-func (c *CookieCache) GetClient(siteURL *url.URL, jarName string, expiration time.Duration, login LoginFunc) (*http.Client, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	jar, _ := cookiejar.New(nil)
+func NewClient(siteURL *url.URL, jarFile string) (*http.Client, error) {
+	jar, err := cookiejar.New(&cookiejar.Options{
+		Filename: jarFile,
+	})
+	if err != nil {
+		return nil, err
+	}
 	return &http.Client{Jar: jar}, nil
 }
 
@@ -40,8 +30,6 @@ type LoginConfig struct {
 }
 
 func Login(client *http.Client, cfg LoginConfig) error {
-	logrus.WithField("site", cfg.SiteURL.Host).Info("logging in")
-
 	formData := cfg.FormFields
 	if formData == nil {
 		formData = url.Values{
@@ -51,11 +39,12 @@ func Login(client *http.Client, cfg LoginConfig) error {
 	}
 
 	loginURL := cfg.SiteURL.JoinPath(cfg.LoginPath)
-	req, err := http.NewRequest("POST", loginURL.String(), strings.NewReader(formData.Encode()))
+	req, err := http.NewRequest("POST", loginURL.String(), nil)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.PostForm = formData
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -69,8 +58,6 @@ func Login(client *http.Client, cfg LoginConfig) error {
 
 	return nil
 }
-
-type LoginFunc func() (interface{}, error)
 
 var (
 	ErrLoginFailed     = fmt.Errorf("login failed")
