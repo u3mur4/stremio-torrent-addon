@@ -37,23 +37,30 @@ func (c *SiteClient) Do(req *http.Request) (io.ReadCloser, int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
+	if !c.isAuthenticated() {
+		if err := c.login(); err != nil {
+			return nil, 0, err
+		}
+	}
+
 	resp, err := c.client.Do(req)
 	if err != nil {
 		return nil, 0, err
 	}
 
-	if resp.StatusCode == http.StatusUnauthorized {
-		resp.Body.Close()
-		if err := c.login(); err != nil {
-			return nil, resp.StatusCode, err
-		}
-		resp, err = c.client.Do(req)
-		if err != nil {
-			return nil, 0, err
+	return resp.Body, resp.StatusCode, nil
+}
+
+func (c *SiteClient) isAuthenticated() bool {
+	cookies := c.client.Jar.Cookies(c.siteURL)
+	for key := range c.loginConfig.FormFields {
+		for _, cookie := range cookies {
+			if cookie.Name == key {
+				return true
+			}
 		}
 	}
-
-	return resp.Body, resp.StatusCode, nil
+	return false
 }
 
 func (c *SiteClient) login() error {
