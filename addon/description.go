@@ -93,7 +93,7 @@ func (b *DescriptionBuilder) String() string {
 	return b.b.String()
 }
 
-func BuildDescriptionFromTorrent(torrent site.Torrent) string {
+func BuildDescriptionFromTorrent(torrent site.TorrentInfo) string {
 	b := NewDescriptionBuilder()
 	b.Title(torrent.GetReleaseName()).NewLine()
 	b.Size(torrent.GetSize()).Pipe()

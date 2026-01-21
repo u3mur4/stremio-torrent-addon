@@ -31,7 +31,7 @@ func New(username, password string, languages, resolutions []string) site.Site {
 	return &NewInsaneSite{session: session}
 }
 
-func (s *NewInsaneSite) Search(request site.SearchRequest) []site.Torrent {
+func (s *NewInsaneSite) Search(request site.SearchRequest) []site.TorrentInfo {
 	query := url.Values{
 		"search":      {request.ImdbID},
 		"searchshort": {"imdb"},
@@ -58,13 +58,13 @@ func (s *NewInsaneSite) Search(request site.SearchRequest) []site.Torrent {
 	return torrents
 }
 
-func (s *NewInsaneSite) parseResults(body io.Reader) ([]site.Torrent, error) {
+func (s *NewInsaneSite) parseResults(body io.Reader) ([]site.TorrentInfo, error) {
 	doc, err := goquery.NewDocumentFromReader(body)
 	if err != nil {
 		return nil, err
 	}
 
-	var results []site.Torrent
+	var results []site.TorrentInfo
 	doc.Find(".torrentrow").Each(func(_ int, row *goquery.Selection) {
 		torrent := s.parseRow(row)
 		if torrent != nil {
@@ -75,7 +75,7 @@ func (s *NewInsaneSite) parseResults(body io.Reader) ([]site.Torrent, error) {
 	return results, nil
 }
 
-func (s *NewInsaneSite) parseRow(row *goquery.Selection) *site.GenericTorrent {
+func (s *NewInsaneSite) parseRow(row *goquery.Selection) site.TorrentInfo {
 	extract := func(sel, attr, pattern string) string {
 		if val, ok := row.Find(sel).Attr(attr); ok {
 			if re := regexp.MustCompile(pattern); re.MatchString(val) {
@@ -97,7 +97,7 @@ func (s *NewInsaneSite) parseRow(row *goquery.Selection) *site.GenericTorrent {
 	seeders := row.Find(".data").Contents().Eq(0).Text()
 	leechers := row.Find(".data").Contents().Eq(2).Text()
 
-	return site.NewGenericTorrent(torrentID, releaseName, sizeStr, seeders, leechers)
+	return site.ParseTorrentInfo(torrentID, releaseName, sizeStr, seeders, leechers)
 }
 
 func (s *NewInsaneSite) Download(id string) (io.Reader, error) {

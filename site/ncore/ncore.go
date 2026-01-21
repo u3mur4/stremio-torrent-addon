@@ -36,7 +36,7 @@ func New(username, password string, languages, resolutions []string) site.Site {
 	return &NCoreSite{session: session}
 }
 
-func (s *NCoreSite) Search(request site.SearchRequest) []site.Torrent {
+func (s *NCoreSite) Search(request site.SearchRequest) []site.TorrentInfo {
 	query := url.Values{
 		"mire":     []string{request.ImdbID},
 		"miben":    []string{"imdb"},
@@ -64,7 +64,7 @@ func (s *NCoreSite) Search(request site.SearchRequest) []site.Torrent {
 	return torrents
 }
 
-func (s *NCoreSite) parseResults(body io.Reader) ([]site.Torrent, error) {
+func (s *NCoreSite) parseResults(body io.Reader) ([]site.TorrentInfo, error) {
 	doc, err := goquery.NewDocumentFromReader(body)
 	if err != nil {
 		return nil, err
@@ -72,7 +72,7 @@ func (s *NCoreSite) parseResults(body io.Reader) ([]site.Torrent, error) {
 
 	s.extractDownloadKey(doc)
 
-	var results []site.Torrent
+	var results []site.TorrentInfo
 	doc.Find(".box_torrent").Each(func(_ int, row *goquery.Selection) {
 		torrent := s.parseRow(row)
 		if torrent != nil {
@@ -83,7 +83,7 @@ func (s *NCoreSite) parseResults(body io.Reader) ([]site.Torrent, error) {
 	return results, nil
 }
 
-func (s *NCoreSite) parseRow(row *goquery.Selection) *site.GenericTorrent {
+func (s *NCoreSite) parseRow(row *goquery.Selection) site.TorrentInfo {
 	nameLink := row.Find(".torrent_txt a").First()
 	releaseName := nameLink.AttrOr("title", nameLink.Text())
 
@@ -101,7 +101,7 @@ func (s *NCoreSite) parseRow(row *goquery.Selection) *site.GenericTorrent {
 	seeders := row.Find(".box_s2 a").Text()
 	leechers := row.Find(".box_l2 a").Text()
 
-	return site.NewGenericTorrent(torrentID, releaseName, sizeStr, seeders, leechers)
+	return site.ParseTorrentInfo(torrentID, releaseName, sizeStr, seeders, leechers)
 }
 
 func (s *NCoreSite) extractDownloadKey(doc *goquery.Document) {

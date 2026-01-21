@@ -7,14 +7,14 @@ import (
 
 type Service struct {
 	site         Site
-	searchCache  *MemoryCache[[]Torrent]
+	searchCache  *MemoryCache[[]TorrentInfo]
 	torrentCache *FileCache
 }
 
 func NewService(site Site, torrentsDir string) *Service {
 	return &Service{
 		site:         site,
-		searchCache:  NewMemoryCache[[]Torrent](),
+		searchCache:  NewMemoryCache[[]TorrentInfo](),
 		torrentCache: NewFileCache(torrentsDir),
 	}
 }
@@ -23,8 +23,8 @@ func (s *Service) key(request SearchRequest) string {
 	return fmt.Sprintf("%s/%d/%d", request.ImdbID, request.Season, request.Episode)
 }
 
-func (s *Service) Search(request SearchRequest) []Torrent {
-	return s.searchCache.GetOrFetch(s.key(request), func() []Torrent {
+func (s *Service) Search(request SearchRequest) []TorrentInfo {
+	return s.searchCache.GetOrFetch(s.key(request), func() []TorrentInfo {
 		return s.site.Search(request)
 	})
 }

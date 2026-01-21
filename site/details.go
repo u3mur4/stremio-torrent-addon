@@ -1,6 +1,6 @@
 package site
 
-type GenericTorrent struct {
+type parsedTorrentInfo struct {
 	ID          string
 	ReleaseName string
 	Size        int
@@ -12,31 +12,31 @@ type GenericTorrent struct {
 	Episodes    []int
 }
 
-// NewGenericTorrent parses the release name to fill inferred fields
-func NewGenericTorrent(id, name, size, seeders, leechers string) *GenericTorrent {
-    t := &GenericTorrent{
-        ID:          id,
-        ReleaseName: name,
-    }
+// ParseTorrentInfo parses the release name to fill inferred fields
+func ParseTorrentInfo(id, name, size, seeders, leechers string) TorrentInfo {
+	t := &parsedTorrentInfo{
+		ID:          id,
+		ReleaseName: name,
+	}
 
 	t.Size, _ = ParseSizeString(size)
-    t.Resolution = ParseResolution(name)
-    t.Seasons, t.Episodes = ParseSeasonsAndEpisodes(name)
-    t.Languages = ParseLanguages(name)
+	t.Resolution = ParseResolution(name)
+	t.Seasons, t.Episodes = ParseSeasonsAndEpisodes(name)
+	t.Languages = ParseLanguages(name)
 
 	t.Seeders = ParseInt(seeders)
 	t.Leechers = ParseInt(leechers)
 
-    return t
+	return t
 }
 
-func (d *GenericTorrent) GetID() string           { return d.ID }
-func (d *GenericTorrent) GetReleaseName() string  { return d.ReleaseName }
-func (d *GenericTorrent) GetSize() int            { return d.Size }
-func (d *GenericTorrent) GetSeeders() int         { return d.Seeders }
-func (d *GenericTorrent) GetLeechers() int        { return d.Leechers }
-func (d *GenericTorrent) GetLanguages() []string  { return d.Languages }
-func (d *GenericTorrent) GetResolution() string   { return d.Resolution }
-func (d *GenericTorrent) GetSeasonAndEpisode() ([]int, []int) {
+func (d *parsedTorrentInfo) GetID() string          { return d.ID }
+func (d *parsedTorrentInfo) GetReleaseName() string { return d.ReleaseName }
+func (d *parsedTorrentInfo) GetSize() int           { return d.Size }
+func (d *parsedTorrentInfo) GetSeeders() int        { return d.Seeders }
+func (d *parsedTorrentInfo) GetLeechers() int       { return d.Leechers }
+func (d *parsedTorrentInfo) GetLanguages() []string { return d.Languages }
+func (d *parsedTorrentInfo) GetResolution() string  { return d.Resolution }
+func (d *parsedTorrentInfo) GetSeasonAndEpisode() ([]int, []int) {
 	return d.Seasons, d.Episodes
 }

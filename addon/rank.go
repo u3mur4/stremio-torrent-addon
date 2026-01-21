@@ -43,7 +43,7 @@ func DefaultScoringConfig(languages, resolutions []string) ScoringConfig {
 	}
 }
 
-func Rank(torrents []site.Torrent, languages, resolutions []string, season, episode int) []site.Torrent {
+func Rank(torrents []site.TorrentInfo, languages, resolutions []string, season, episode int) []site.TorrentInfo {
 	if len(torrents) == 0 {
 		return nil
 	}
@@ -52,7 +52,7 @@ func Rank(torrents []site.Torrent, languages, resolutions []string, season, epis
 	req := RankingRequest{TargetSeason: season, TargetEpisode: episode}
 
 	type scoredItem struct {
-		item  site.Torrent
+		item  site.TorrentInfo
 		score int
 	}
 
@@ -65,14 +65,14 @@ func Rank(torrents []site.Torrent, languages, resolutions []string, season, epis
 		return scored[i].score > scored[j].score
 	})
 
-	result := make([]site.Torrent, 0, len(scored))
+	result := make([]site.TorrentInfo, 0, len(scored))
 	for _, s := range scored {
 		result = append(result, s.item)
 	}
 	return result
 }
 
-func scoreTorrent(torrent site.Torrent, req RankingRequest, config ScoringConfig) int {
+func scoreTorrent(torrent site.TorrentInfo, req RankingRequest, config ScoringConfig) int {
 	point := 0
 
 	itemLanguages := torrent.GetLanguages()

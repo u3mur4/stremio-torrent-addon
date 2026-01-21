@@ -9,7 +9,7 @@ type SearchRequest struct {
 	Episode     int
 }
 
-type Torrent interface {
+type TorrentInfo interface {
 	GetID() string
 	GetReleaseName() string
 	GetSize() int
@@ -21,7 +21,7 @@ type Torrent interface {
 }
 
 type Searcher interface {
-	Search(request SearchRequest) []Torrent
+	Search(request SearchRequest) []TorrentInfo
 }
 
 type Downloader interface {
