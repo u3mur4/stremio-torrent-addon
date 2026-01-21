@@ -102,7 +102,6 @@ func (s *NCoreSite) parseRow(row *goquery.Selection) *site.GenericTorrent {
 	leechers := row.Find(".box_l2 a").Text()
 
 	return site.NewGenericTorrent(torrentID, releaseName, sizeStr, seeders, leechers)
-
 }
 
 func (s *NCoreSite) extractDownloadKey(doc *goquery.Document) {
