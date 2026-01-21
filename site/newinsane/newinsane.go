@@ -1,9 +1,7 @@
 package newinsane
 
 import (
-	"fmt"
 	"io"
-	"net/http"
 	"net/url"
 	"regexp"
 
@@ -33,43 +31,51 @@ func New(username, password string, languages, resolutions []string) site.Site {
 	return &NewInsaneSite{session: session}
 }
 
-func (s *NewInsaneSite) Search(request site.SearchRequest) []site.SearchResult {
-	return site.GenericSearch(s, request, func() (io.Reader, error) {
-		query := url.Values{
-			"search":      {request.ImdbID},
-			"searchshort": {"imdb"},
-			"sort":        {"7"},
-			"type":        {"asc"},
-			"incldead":    {"0"},
-		}
+func (s *NewInsaneSite) Search(request site.SearchRequest) []site.Torrent {
+	query := url.Values{
+		"search":      {request.ImdbID},
+		"searchshort": {"imdb"},
+		"sort":        {"7"},
+		"type":        {"asc"},
+		"incldead":    {"0"},
+	}
 
-		req, _ := http.NewRequest("GET", "https://newinsane.info/browse.php?"+query.Encode(), nil)
-		body, err := s.session.Do(req)
-		if err != nil {
-			return nil, err
-		}
-		return body, nil
-	})
+	req, err := s.session.Get("browse.php", query)
+	if err != nil {
+		return nil
+	}
+
+	body, err := s.session.Do(req)
+	if err != nil {
+		return nil
+	}
+
+	torrents, err := s.parseResults(body)
+	if err != nil {
+		return nil
+	}
+
+	return torrents
 }
 
-func (s *NewInsaneSite) ParseResults(body io.Reader) ([]site.TorrentDetails, error) {
+func (s *NewInsaneSite) parseResults(body io.Reader) ([]site.Torrent, error) {
 	doc, err := goquery.NewDocumentFromReader(body)
 	if err != nil {
 		return nil, err
 	}
 
-	var results []site.TorrentDetails
+	var results []site.Torrent
 	doc.Find(".torrentrow").Each(func(_ int, row *goquery.Selection) {
-		d := s.parseRow(row)
-		if d != nil {
-			results = append(results, d)
+		torrent := s.parseRow(row)
+		if torrent != nil {
+			results = append(results, torrent)
 		}
 	})
 
 	return results, nil
 }
 
-func (s *NewInsaneSite) parseRow(row *goquery.Selection) *site.GenericDetails {
+func (s *NewInsaneSite) parseRow(row *goquery.Selection) *site.GenericTorrent {
 	extract := func(sel, attr, pattern string) string {
 		if val, ok := row.Find(sel).Attr(attr); ok {
 			if re := regexp.MustCompile(pattern); re.MatchString(val) {
@@ -84,29 +90,25 @@ func (s *NewInsaneSite) parseRow(row *goquery.Selection) *site.GenericDetails {
 		return nil
 	}
 
-	sizeStr := row.Find(".size").Text()
-	sizeBytes, _ := site.ParseSizeString(sizeStr)
 	releaseName := row.Find(".torrentmain a.torrentname").AttrOr("title", "")
 
-	seasons, _ := site.ParseSeasonsAndEpisodes(releaseName)
-	fileID := "0"
-	if len(seasons) > 0 {
-		fileID = fmt.Sprintf("%d", seasons[0])
-	}
+	sizeStr := row.Find(".size").Text()
 
-	return &site.GenericDetails{
-		ID:          torrentID,
-		FileId:      fileID,
-		ReleaseName: releaseName,
-		Size:        sizeStr,
-		SizeBytes:   sizeBytes,
-		Seeders:     site.ParseInt(row.Find(".data").Contents().Eq(0).Text()),
-		Leechers:    site.ParseInt(row.Find(".data").Contents().Eq(2).Text()),
-	}
+	seeders := row.Find(".data").Contents().Eq(0).Text()
+	leechers := row.Find(".data").Contents().Eq(2).Text()
+
+	return site.NewGenericTorrent(torrentID, releaseName, sizeStr, seeders, leechers)
 }
 
 func (s *NewInsaneSite) Download(id string) (io.Reader, error) {
-	return s.session.Get("download.php", url.Values{
+	query := url.Values{
 		"id": {id},
-	})
+	}
+
+	req, err := s.session.Get("download.php", query)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.session.Do(req)
 }

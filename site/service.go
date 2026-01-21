@@ -50,7 +50,18 @@ func (s *Service) Search(siteName string, request SearchRequest) []SearchResult 
 	}
 
 	return s.searchCache.Search(cacheKey, func() []SearchResult {
-		return torrentSite.Search(request)
+		// TODO: RANK results
+		// TODO: Generate description
+
+		results := []SearchResult{}
+		for _, torrent := range torrentSite.Search(request) {
+			results = append(results, SearchResult{
+				Id:          torrent.GetID(),
+				FileId:      "0",
+				Description: torrent.GetReleaseName(),
+			})
+		}
+		return results
 	})
 }
 

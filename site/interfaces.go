@@ -15,12 +15,10 @@ type SearchResult struct {
 	Description string
 }
 
-type TorrentDetails interface {
+type Torrent interface {
 	GetID() string
-	GetFileId() string
 	GetReleaseName() string
-	GetSize() (int64, error)
-	GetSizeString() string
+	GetSize() int
 	GetSeeders() int
 	GetLeechers() int
 	GetLanguages() []string
@@ -28,9 +26,8 @@ type TorrentDetails interface {
 	GetSeasonAndEpisode() ([]int, []int)
 }
 
-
 type Searcher interface {
-	Search(request SearchRequest) []SearchResult
+	Search(request SearchRequest) []Torrent
 }
 
 type Downloader interface {

@@ -117,12 +117,8 @@ func (s *Session) PostForm(path string, data url.Values) (*http.Request, error) 
 	return s.NewRequest(http.MethodPost, path, nil, strings.NewReader(data.Encode()))
 }
 
-func (s *Session) Get(path string, query url.Values) (io.Reader, error) {
-	req, err := s.NewRequest(http.MethodGet, path, query, nil)
-	if err != nil {
-		return nil, err
-	}
-	return s.Do(req)
+func (s *Session) Get(path string, query url.Values) (*http.Request, error) {
+	return s.NewRequest(http.MethodGet, path, query, nil)
 }
 
 func (c *Session) isAuthenticated() bool {

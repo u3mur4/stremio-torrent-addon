@@ -1,10 +1,8 @@
 package ncore
 
 import (
-	"fmt"
 	"io"
 	"math/rand"
-	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -38,32 +36,35 @@ func New(username, password string, languages, resolutions []string) site.Site {
 	return &NCoreSite{session: session}
 }
 
-func (s *NCoreSite) Search(request site.SearchRequest) []site.SearchResult {
-	return site.GenericSearch(s, request, func() (io.Reader, error) {
-		if request.ImdbID == "" {
-			return nil, nil
-		}
+func (s *NCoreSite) Search(request site.SearchRequest) []site.Torrent {
+	query := url.Values{
+		"mire":     []string{request.ImdbID},
+		"miben":    []string{"imdb"},
+		"tipus":    []string{"all_own"},
+		"submit.x": []string{strconv.Itoa(rand.Intn(30) + 5)},
+		"submit.y": []string{strconv.Itoa(rand.Intn(15) + 5)},
+		"tags":     []string{""},
+	}
 
-		query := url.Values{
-			"mire":     []string{request.ImdbID},
-			"miben":    []string{"imdb"},
-			"tipus":    []string{"all_own"},
-			"submit.x": []string{strconv.Itoa(rand.Intn(30) + 5)},
-			"submit.y": []string{strconv.Itoa(rand.Intn(15) + 5)},
-			"tags":     []string{""},
-		}
+	req, err := s.session.PostForm("torrents.php", query)
+	if err != nil {
+		return nil
+	}
 
-		req, _ := http.NewRequest("POST", "https://ncore.pro/torrents.php", strings.NewReader(query.Encode()))
+	body, err := s.session.Do(req)
+	if err != nil {
+		return nil
+	}
 
-		body, err := s.session.Do(req)
-		if err != nil {
-			return nil, err
-		}
-		return body, nil
-	})
+	torrents, err := s.parseResults(body)
+	if err != nil {
+		return nil
+	}
+
+	return torrents
 }
 
-func (s *NCoreSite) ParseResults(body io.Reader) ([]site.TorrentDetails, error) {
+func (s *NCoreSite) parseResults(body io.Reader) ([]site.Torrent, error) {
 	doc, err := goquery.NewDocumentFromReader(body)
 	if err != nil {
 		return nil, err
@@ -71,41 +72,37 @@ func (s *NCoreSite) ParseResults(body io.Reader) ([]site.TorrentDetails, error) 
 
 	s.extractDownloadKey(doc)
 
-	var results []site.TorrentDetails
+	var results []site.Torrent
 	doc.Find(".box_torrent").Each(func(_ int, row *goquery.Selection) {
-		nameLink := row.Find(".torrent_txt a").First()
-		releaseName := nameLink.AttrOr("title", nameLink.Text())
-
-		id := ""
-		if href := nameLink.AttrOr("href", ""); href != "" {
-			if u, err := url.Parse(href); err == nil {
-				id = u.Query().Get("id")
-			}
-		}
-
-		if id != "" {
-			sizeStr := row.Find(".box_meret2").Text()
-			sizeBytes, _ := site.ParseSizeString(sizeStr)
-
-			seasons, _ := site.ParseSeasonsAndEpisodes(releaseName)
-			fileId := "0"
-			if len(seasons) > 0 {
-				fileId = fmt.Sprintf("%d", seasons[0])
-			}
-
-			results = append(results, &site.GenericDetails{
-				ID:          id,
-				FileId:      fileId,
-				ReleaseName: releaseName,
-				Size:        sizeStr,
-				SizeBytes:   sizeBytes,
-				Seeders:     site.ParseInt(row.Find(".box_s2 a").Text()),
-				Leechers:    site.ParseInt(row.Find(".box_l2 a").Text()),
-			})
+		torrent := s.parseRow(row)
+		if torrent != nil {
+			results = append(results, torrent)
 		}
 	})
 
 	return results, nil
+}
+
+func (s *NCoreSite) parseRow(row *goquery.Selection) *site.GenericTorrent {
+	nameLink := row.Find(".torrent_txt a").First()
+	releaseName := nameLink.AttrOr("title", nameLink.Text())
+
+	torrentID := ""
+	if href := nameLink.AttrOr("href", ""); href != "" {
+		if u, err := url.Parse(href); err == nil {
+			torrentID = u.Query().Get("id")
+		}
+	}
+	if torrentID == "" {
+		return nil
+	}
+
+	sizeStr := row.Find(".box_meret2").Text()
+	seeders := row.Find(".box_s2 a").Text()
+	leechers := row.Find(".box_l2 a").Text()
+
+	return site.NewGenericTorrent(torrentID, releaseName, sizeStr, seeders, leechers)
+
 }
 
 func (s *NCoreSite) extractDownloadKey(doc *goquery.Document) {
@@ -119,9 +116,16 @@ func (s *NCoreSite) extractDownloadKey(doc *goquery.Document) {
 }
 
 func (s *NCoreSite) Download(id string) (io.Reader, error) {
-	return s.session.Get("torrents.php", url.Values{
+	query := url.Values{
 		"action": {"download"},
 		"id":     {id},
 		"key":    {s.downloadKey},
-	})
+	}
+
+	req, err := s.session.Get("torrents.php", query)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.session.Do(req)
 }

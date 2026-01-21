@@ -51,7 +51,7 @@ func mapToSlice(m map[int]bool) []int {
 	return result
 }
 
-func ParseSizeString(bytes string) (int64, error) {
+func ParseSizeString(bytes string) (int, error) {
 	units := map[string]int{
 		"B":   0,
 		"KiB": 1, "KB": 1,
@@ -90,7 +90,7 @@ func ParseSizeString(bytes string) (int64, error) {
 	for i := 0; i < power; i++ {
 		multiplier *= 1024
 	}
-	return int64(value) * multiplier, nil
+	return int(value * float64(multiplier)), nil
 }
 
 func GetContentTypeFromExtension(filename string) string {
@@ -116,6 +116,9 @@ func GetContentTypeFromExtension(filename string) string {
 }
 
 func ParseInt(s string) int {
-	n, _ := strconv.Atoi(s)
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return 0
+	}
 	return n
 }

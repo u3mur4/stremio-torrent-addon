@@ -19,8 +19,8 @@ type ScoringConfig struct {
 	ResolutionWeight     int
 	SizeWeight           int
 	UnknownPenalty       int
-	MinSize              int64
-	MaxSize              int64
+	MinSize              int
+	MaxSize              int
 	PreferredLanguages   []string
 	PreferredResolutions []string
 }
@@ -34,14 +34,14 @@ func DefaultScoringConfig(languages, resolutions []string) ScoringConfig {
 		ResolutionWeight:     1,
 		SizeWeight:           1,
 		UnknownPenalty:       1,
-		MinSize:              int64(1 << 30),
-		MaxSize:              int64(30 * 1024 * 1024 * 1024),
+		MinSize:              int(1 << 30),
+		MaxSize:              int(30 * 1024 * 1024 * 1024),
 		PreferredLanguages:   languages,
 		PreferredResolutions: resolutions,
 	}
 }
 
-func Rank(items []TorrentDetails, languages, resolutions []string, season, episode int, limit int) []TorrentDetails {
+func Rank(items []Torrent, languages, resolutions []string, season, episode int, limit int) []Torrent {
 	if len(items) == 0 {
 		return nil
 	}
@@ -50,7 +50,7 @@ func Rank(items []TorrentDetails, languages, resolutions []string, season, episo
 	req := RankingRequest{TargetSeason: season, TargetEpisode: episode}
 
 	type scoredItem struct {
-		item  TorrentDetails
+		item  Torrent
 		score int
 	}
 
@@ -63,7 +63,7 @@ func Rank(items []TorrentDetails, languages, resolutions []string, season, episo
 		return scored[i].score > scored[j].score
 	})
 
-	result := make([]TorrentDetails, 0, limit)
+	result := make([]Torrent, 0, limit)
 	for _, s := range scored {
 		if len(result) >= limit {
 			break
@@ -73,7 +73,7 @@ func Rank(items []TorrentDetails, languages, resolutions []string, season, episo
 	return result
 }
 
-func scoreItem(item TorrentDetails, req RankingRequest, config ScoringConfig) int {
+func scoreItem(item Torrent, req RankingRequest, config ScoringConfig) int {
 	point := 0
 
 	itemLanguages := item.GetLanguages()
@@ -106,18 +106,16 @@ func scoreItem(item TorrentDetails, req RankingRequest, config ScoringConfig) in
 	actualSeasons, actualEpisodes := item.GetSeasonAndEpisode()
 	point += calculateCloseness(req.TargetSeason, req.TargetEpisode, actualSeasons, actualEpisodes, config)
 
-	size, err := item.GetSize()
-	if err == nil {
-		if size < config.MinSize {
-			size = config.MinSize
-		}
-		if size > config.MaxSize {
-			size = config.MaxSize
-		}
-		normalizedSize := 10 * (size - config.MinSize) / (config.MaxSize - config.MinSize)
-		normalizedSize = 10 - normalizedSize
-		point += int(normalizedSize) * config.SizeWeight / 2
+	size := item.GetSize()
+	if size < config.MinSize {
+		size = config.MinSize
 	}
+	if size > config.MaxSize {
+		size = config.MaxSize
+	}
+	normalizedSize := 10 * (size - config.MinSize) / (config.MaxSize - config.MinSize)
+	normalizedSize = 10 - normalizedSize
+	point += int(normalizedSize) * config.SizeWeight / 2
 
 	return point
 }
