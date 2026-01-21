@@ -83,7 +83,7 @@ func NewFileCache(cacheDir string) *FileCache {
 }
 
 // GetOrFetch function that manages disk-based caching
-func (fc *FileCache) GetOrFetch(key string, fetcher func() (io.Reader, error)) (string, error) {
+func (fc *FileCache) GetOrFetch(key string, fetcher func() (io.Reader, error)) (io.Reader, error) {
 	fc.mu.Lock()
 	defer fc.mu.Unlock()
 
@@ -96,36 +96,36 @@ func (fc *FileCache) GetOrFetch(key string, fetcher func() (io.Reader, error)) (
 	_, err := os.Stat(filePath)
 	if err == nil {
 		log.Debug("cache hit")
-		return filePath, nil
+		return os.Open(filePath)
 	}
 
 	return fc.cacheAndReturnResult(key, fetcher)
 }
 
-func (fc *FileCache) cacheAndReturnResult(key string, fetcher func() (io.Reader, error)) (string, error) {
+func (fc *FileCache) cacheAndReturnResult(key string, fetcher func() (io.Reader, error)) (io.Reader, error) {
 	log := logrus.WithField("key", key).WithField("cache", "file")
 
 	// Fetch new data
 	result, err := fetcher()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 
 	// Write the result to disk
 	filePath := filepath.Join(fc.cacheDir, key)
 	file, err := os.Create(filePath)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer file.Close()
 
 	// Copy the data from the result to the file
 	_, err = io.Copy(file, result)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 
 	// Re-open the file to return an io.Reader
 	log.Debug("new entry")
-	return filePath, nil
+	return os.Open(filePath)
 }

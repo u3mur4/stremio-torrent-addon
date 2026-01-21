@@ -5,31 +5,31 @@ import (
 	"io"
 )
 
-type Service struct {
+type cachedSite struct {
 	site         Site
 	searchCache  *MemoryCache[[]TorrentInfo]
 	torrentCache *FileCache
 }
 
-func NewService(site Site, torrentsDir string) *Service {
-	return &Service{
+func NewCachedSite(site Site, torrentsDir string) Site {
+	return &cachedSite{
 		site:         site,
 		searchCache:  NewMemoryCache[[]TorrentInfo](),
 		torrentCache: NewFileCache(torrentsDir),
 	}
 }
 
-func (s *Service) key(request SearchRequest) string {
+func (s *cachedSite) key(request SearchRequest) string {
 	return fmt.Sprintf("%s/%d/%d", request.ImdbID, request.Season, request.Episode)
 }
 
-func (s *Service) Search(request SearchRequest) []TorrentInfo {
+func (s *cachedSite) Search(request SearchRequest) []TorrentInfo {
 	return s.searchCache.GetOrFetch(s.key(request), func() []TorrentInfo {
 		return s.site.Search(request)
 	})
 }
 
-func (s *Service) Torrent(id string) (string, error) {
+func (s *cachedSite) Download(id string) (io.Reader, error) {
 	return s.torrentCache.GetOrFetch(id, func() (io.Reader, error) {
 		return s.site.Download(id)
 	})
