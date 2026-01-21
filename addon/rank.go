@@ -1,158 +1,232 @@
 package addon
 
 import (
-	"math"
-	"sort"
+	"cmp"
+	"slices"
 	"strings"
 
 	"github.com/u3mur4/stremio-torrent-addon/site"
 )
 
+// RankingRequest defines user preferences for torrent ranking.
 type RankingRequest struct {
 	TargetSeason         int
 	TargetEpisode        int
-	PreferredLanguages   []string
-	PreferredResolutions []string
+	PreferredLanguages   []string // Higher index = higher priority
+	PreferredResolutions []string // Higher index = higher priority
 }
 
-type ScoringConfig struct {
-	BaseScore        int
-	SeasonWeight     int
-	EpisodeWeight    int
-	LanguageWeight   int
-	ResolutionWeight int
-	SizeWeight       int
-	UnknownPenalty   int
-	MinSize          int
-	MaxSize          int
-}
-
-func DefaultScoringConfig() ScoringConfig {
-	return ScoringConfig{
-		BaseScore:        10,
-		SeasonWeight:     2,
-		EpisodeWeight:    1,
-		LanguageWeight:   1,
-		ResolutionWeight: 1,
-		SizeWeight:       1,
-		UnknownPenalty:   1,
-		MinSize:          int(1 << 30),
-		MaxSize:          int(30 * 1024 * 1024 * 1024),
-	}
-}
-
+// Rank sorts torrents by relevance to the user's request.
+// Torrents are scored based on language match, resolution match,
+// season/episode proximity, seeders, and file size.
 func Rank(torrents []site.TorrentInfo, req RankingRequest) []site.TorrentInfo {
 	if len(torrents) == 0 {
 		return torrents
 	}
 
-	config := DefaultScoringConfig()
+	ranker := newRanker(req)
+	return ranker.rank(torrents)
+}
 
-	type scoredTorrentInfo struct {
-		item  site.TorrentInfo
-		score int
+// ranker encapsulates the ranking logic and caches computed values.
+type ranker struct {
+	req          RankingRequest
+	langPriority map[string]int
+	resPriority  map[string]int
+	wantsSeason  bool
+	wantsEpisode bool
+}
+
+// newRanker creates a ranker with precomputed lookup maps.
+func newRanker(req RankingRequest) *ranker {
+	r := &ranker{
+		req:          req,
+		langPriority: buildPriorityMap(req.PreferredLanguages),
+		resPriority:  buildPriorityMap(req.PreferredResolutions),
+		wantsSeason:  req.TargetSeason > 0,
+		wantsEpisode: req.TargetEpisode > 0,
+	}
+	return r
+}
+
+// buildPriorityMap creates a map from values to their priority (1-indexed).
+// Earlier items in the slice get higher priority.
+func buildPriorityMap(items []string) map[string]int {
+	m := make(map[string]int, len(items))
+	n := len(items)
+	for i, item := range items {
+		m[strings.ToLower(item)] = n - i // First item gets highest priority
+	}
+	return m
+}
+
+// rank scores and sorts torrents by relevance.
+func (r *ranker) rank(torrents []site.TorrentInfo) []site.TorrentInfo {
+	type scored struct {
+		torrent site.TorrentInfo
+		score   score
 	}
 
-	scored := make([]scoredTorrentInfo, len(torrents))
-	for i, item := range torrents {
-		scored[i] = scoredTorrentInfo{item: item, score: scoreTorrent(item, req, config)}
+	items := make([]scored, len(torrents))
+	for i, t := range torrents {
+		items[i] = scored{torrent: t, score: r.score(t)}
 	}
 
-	sort.SliceStable(scored, func(i, j int) bool {
-		return scored[i].score > scored[j].score
+	slices.SortStableFunc(items, func(a, b scored) int {
+		return b.score.compare(a.score) // Descending order
 	})
 
-	result := make([]site.TorrentInfo, 0, len(scored))
-	for _, s := range scored {
-		result = append(result, s.item)
+	result := make([]site.TorrentInfo, len(items))
+	for i, item := range items {
+		result[i] = item.torrent
 	}
 	return result
 }
 
-func scoreTorrent(torrent site.TorrentInfo, req RankingRequest, config ScoringConfig) int {
-	point := 0
-
-	itemLanguages := torrent.GetLanguages()
-	foundLang := false
-	for i, language := range req.PreferredLanguages {
-		for _, itemLang := range itemLanguages {
-			if language == itemLang {
-				foundLang = true
-				point += (len(req.PreferredLanguages) - i) * config.LanguageWeight
-				break
-			}
-		}
-	}
-	if !foundLang {
-		point -= config.UnknownPenalty
-	}
-
-	itemResolution := torrent.GetResolution()
-	foundResolution := false
-	for i, resolution := range req.PreferredResolutions {
-		if strings.EqualFold(itemResolution, resolution) {
-			foundResolution = true
-			point += (len(req.PreferredResolutions) - i) * config.ResolutionWeight
-		}
-	}
-	if !foundResolution {
-		point -= config.UnknownPenalty
-	}
-
-	actualSeasons, actualEpisodes := torrent.GetSeasonAndEpisode()
-	point += calculateCloseness(req.TargetSeason, req.TargetEpisode, actualSeasons, actualEpisodes, config)
-
-	size := torrent.GetSize()
-	if size < config.MinSize {
-		size = config.MinSize
-	}
-	if size > config.MaxSize {
-		size = config.MaxSize
-	}
-	normalizedSize := 10 * (size - config.MinSize) / (config.MaxSize - config.MinSize)
-	normalizedSize = 10 - normalizedSize
-	point += int(normalizedSize) * config.SizeWeight / 2
-
-	return point
+// score represents a multi-dimensional ranking score.
+// Fields are ordered by importance for comparison.
+type score struct {
+	SeasonMatch     bool // Exact season match (highest priority)
+	EpisodeMatch    bool // Exact episode match
+	LanguageScore   int  // Language preference score
+	ResolutionScore int  // Resolution preference score
+	SeederScore     int  // Seeders (capped and scaled)
+	SizeScore       int  // Size preference (smaller preferred)
 }
 
-func calculateCloseness(requestedSeason, requestedEpisode int, actualSeasons []int, actualEpisodes []int, config ScoringConfig) int {
-	abs := func(a int) int {
-		return int(math.Abs(float64(a)))
+// compare returns:
+//
+//	-1 if s < other
+//	 0 if s == other
+//	+1 if s > other
+func (s score) compare(other score) int {
+	if c := compareBool(s.SeasonMatch, other.SeasonMatch); c != 0 {
+		return c
 	}
-
-	bestScore := -1
-
-	for _, actualSeason := range actualSeasons {
-		seasonDifference := abs(requestedSeason - actualSeason)
-		closestEpisodeDifference := math.MaxInt32
-
-		if len(actualEpisodes) == 0 {
-			closestEpisodeDifference = 0
-		} else {
-			for _, actualEpisode := range actualEpisodes {
-				diff := abs(requestedEpisode - actualEpisode)
-				if diff < closestEpisodeDifference {
-					closestEpisodeDifference = diff
-				}
-			}
-		}
-
-		score := config.BaseScore - (seasonDifference * config.SeasonWeight) - (closestEpisodeDifference * config.EpisodeWeight)
-		if score < 0 {
-			score = 0
-		}
-		if score > bestScore {
-			bestScore = score
-		}
+	if c := compareBool(s.EpisodeMatch, other.EpisodeMatch); c != 0 {
+		return c
 	}
+	if c := cmp.Compare(s.LanguageScore, other.LanguageScore); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(s.ResolutionScore, other.ResolutionScore); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(s.SeederScore, other.SeederScore); c != 0 {
+		return c
+	}
+	return cmp.Compare(s.SizeScore, other.SizeScore)
+}
 
-	if len(actualSeasons) == 0 {
-		if requestedSeason == 0 && requestedEpisode == 0 {
-			return config.BaseScore
-		}
+// compareBool compares booleans where true > false.
+func compareBool(a, b bool) int {
+	switch {
+	case a && !b:
+		return 1
+	case !a && b:
+		return -1
+	default:
 		return 0
 	}
+}
 
-	return bestScore
+// score calculates the ranking score for a single torrent.
+func (r *ranker) score(t site.TorrentInfo) score {
+	seasons, episodes := t.GetSeasonAndEpisode()
+
+	return score{
+		SeasonMatch:     r.matchesSeason(seasons),
+		EpisodeMatch:    r.matchesEpisode(episodes),
+		LanguageScore:   r.languageScore(t.GetLanguages()),
+		ResolutionScore: r.resolutionScore(t.GetResolution()),
+		SeederScore:     seederScore(t.GetSeeders()),
+		SizeScore:       sizeScore(t.GetSize()),
+	}
+}
+
+// matchesSeason returns true if the torrent contains the target season
+// or if no specific season is requested.
+func (r *ranker) matchesSeason(seasons []int) bool {
+	if !r.wantsSeason {
+		return true
+	}
+	return slices.Contains(seasons, r.req.TargetSeason)
+}
+
+// matchesEpisode returns true if the torrent contains the target episode
+// or if no specific episode is requested.
+func (r *ranker) matchesEpisode(episodes []int) bool {
+	if !r.wantsEpisode {
+		return true
+	}
+	// Empty episodes with episode request = likely full season pack, OK
+	if len(episodes) == 0 {
+		return true
+	}
+	return slices.Contains(episodes, r.req.TargetEpisode)
+}
+
+// languageScore returns the maximum priority score for any matching language.
+func (r *ranker) languageScore(langs []string) int {
+	maxScore := 0
+	for _, lang := range langs {
+		if priority, ok := r.langPriority[strings.ToLower(lang)]; ok {
+			maxScore = max(maxScore, priority)
+		}
+	}
+	return maxScore
+}
+
+// resolutionScore returns the priority score for the torrent's resolution.
+func (r *ranker) resolutionScore(res string) int {
+	return r.resPriority[strings.ToLower(res)]
+}
+
+// seederScore converts seeders to a bucketed score.
+// The scoring uses diminishing returns to prevent huge seeder counts
+// from dominating the ranking.
+func seederScore(seeders int) int {
+	switch {
+	case seeders >= 100:
+		return 5
+	case seeders >= 50:
+		return 4
+	case seeders >= 20:
+		return 3
+	case seeders >= 5:
+		return 2
+	case seeders >= 1:
+		return 1
+	default:
+		return 0
+	}
+}
+
+const (
+	gb = 1 << 30 // 1 GiB in bytes
+)
+
+// sizeScore returns a score based on file size.
+// Smaller files are preferred (inverted scale).
+func sizeScore(size int) int {
+	sizeGB := size / gb
+	switch {
+	case sizeGB < 2:
+		return 5 // Small files preferred
+	case sizeGB < 5:
+		return 4
+	case sizeGB < 15:
+		return 3
+	case sizeGB < 30:
+		return 2
+	case sizeGB < 50:
+		return 1
+	default:
+		return 0 // Very large files least preferred
+	}
+}
+
+// ScoreTorrent is exported for testing/debugging purposes.
+func ScoreTorrent(t site.TorrentInfo, req RankingRequest) score {
+	return newRanker(req).score(t)
 }
