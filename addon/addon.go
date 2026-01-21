@@ -66,7 +66,7 @@ func (a *Addon) Run() error {
 	if a.config.DesecToken != "" {
 		u, _ := url.Parse(a.config.Url)
 		domain := u.Hostname()
-		cachedIP := readDNSIP()
+		cachedIP := readDNSIP(a.config.CacheDir)
 		localIP, _ := GetLocalIP()
 
 		if localIP != cachedIP {
@@ -74,12 +74,12 @@ func (a *Addon) Run() error {
 			if err := UpdateDNS(domain, a.config.DesecToken, localIP); err != nil {
 				logrus.Warnf("Failed to update DNS: %v", err)
 			} else {
-				cacheDNSIP(localIP)
+				cacheDNSIP(a.config.CacheDir, localIP)
 			}
 			time.Sleep(15 * time.Second)
 		}
 
-		certDir := "certs"
+		certDir := filepath.Join(a.config.CacheDir, "certs")
 		certPath = filepath.Join(certDir, "cert.crt")
 		keyPath = filepath.Join(certDir, "cert.key")
 

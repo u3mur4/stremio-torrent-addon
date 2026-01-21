@@ -273,23 +273,8 @@ func RenewalLoop(certPath, keyPath, domain, token string) {
 	}
 }
 
-func dnsCachePath() (string, error) {
-	cacheDir, err := os.UserCacheDir()
-	if err != nil {
-		return "", err
-	}
-	dirPath := filepath.Join(cacheDir, "stremio-torrent-addon")
-	if err := os.MkdirAll(dirPath, 0755); err != nil {
-		return "", err
-	}
-	return filepath.Join(dirPath, "last_dns_ip"), nil
-}
-
-func readDNSIP() string {
-	path, err := dnsCachePath()
-	if err != nil {
-		return ""
-	}
+func readDNSIP(cacheDir string) string {
+	path := filepath.Join(cacheDir, "last_dns_ip")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return ""
@@ -297,10 +282,7 @@ func readDNSIP() string {
 	return string(data)
 }
 
-func cacheDNSIP(ip string) error {
-	path, err := dnsCachePath()
-	if err != nil {
-		return err
-	}
+func cacheDNSIP(cacheDir, ip string) error {
+	path := filepath.Join(cacheDir, "last_dns_ip")
 	return os.WriteFile(path, []byte(ip), 0644)
 }

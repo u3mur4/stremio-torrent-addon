@@ -16,7 +16,7 @@ type NCoreSite struct {
 	downloadKey string
 }
 
-func New(username, password string) site.Site {
+func New(username, password string, cacheDir string) site.Site {
 	login := site.LoginConfig{
 		FormFields: url.Values{
 			"nev":             {username},
@@ -28,7 +28,7 @@ func New(username, password string) site.Site {
 		LoginPath: "login.php",
 	}
 
-	session, err := site.NewSession("https://ncore.pro/", login)
+	session, err := site.NewSession("https://ncore.pro/", login, cacheDir)
 	if err != nil {
 		return nil
 	}

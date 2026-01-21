@@ -3,8 +3,10 @@ package addon
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
+	"github.com/sirupsen/logrus"
 	"github.com/u3mur4/stremio-torrent-addon/site"
 	"github.com/u3mur4/stremio-torrent-addon/site/ncore"
 	"github.com/u3mur4/stremio-torrent-addon/site/newinsane"
@@ -25,10 +27,11 @@ type Config struct {
 
 	DownloadDir string `yaml:"downloads_dir"`
 	TorrentsDir string `yaml:"torrents_dir"`
+	CacheDir    string `yaml:"cache_dir"`
 
 	LogLevel string `yaml:"log_level"`
 
-	DesecToken string `yaml:"desec"`
+	DesecToken string `yaml:"desec_token"`
 
 	GlobalLanguages   []string      `yaml:"languages,omitempty"`
 	GlobalResolutions []string      `yaml:"resolutions,omitempty"`
@@ -47,41 +50,53 @@ func (c *Config) GetSiteConfig(site string) (SiteConfig, error) {
 }
 
 func (c *Config) ApplyDefaults() {
-    // Hardcoded fallbacks
-    defaultLanguages := []string{"en"}
-    defaultResolutions := []string{"1080p"}
-    defaultExpiration := 168 * time.Hour // 1 week
+	// Hardcoded fallbacks
+	defaultLanguages := []string{"en"}
+	defaultResolutions := []string{"1080p"}
+	defaultExpiration := 168 * time.Hour // 1 week
 
-    for i := range c.Sites {
-        site := &c.Sites[i]
+	if c.CacheDir == "" {
+		userCacheDir, err := os.UserCacheDir()
+		if err != nil {
+			logrus.Fatal("Failed to get user cache directory: %v", err)
+		}
+		c.CacheDir = filepath.Join(userCacheDir, "stremio-torrent-addon")
+	}
+	err := ensureDirExists(c.CacheDir)
+	if err != nil {
+		logrus.Fatal("Failed to create cache directory: %v", err)
+	}
 
-        // Merge Languages
-        if len(site.Languages) == 0 {
-            if len(c.GlobalLanguages) > 0 {
-                site.Languages = c.GlobalLanguages
-            } else {
-                site.Languages = defaultLanguages
-            }
-        }
+	for i := range c.Sites {
+		site := &c.Sites[i]
 
-        // Merge Resolutions
-        if len(site.Resolutions) == 0 {
-            if len(c.GlobalResolutions) > 0 {
-                site.Resolutions = c.GlobalResolutions
-            } else {
-                site.Resolutions = defaultResolutions
-            }
-        }
+		// Merge Languages
+		if len(site.Languages) == 0 {
+			if len(c.GlobalLanguages) > 0 {
+				site.Languages = c.GlobalLanguages
+			} else {
+				site.Languages = defaultLanguages
+			}
+		}
 
-        // Merge Expiration
-        if site.Expiration == 0 {
-            if c.GlobalExpiration != 0 {
-                site.Expiration = c.GlobalExpiration
-            } else {
-                site.Expiration = defaultExpiration
-            }
-        }
-    }
+		// Merge Resolutions
+		if len(site.Resolutions) == 0 {
+			if len(c.GlobalResolutions) > 0 {
+				site.Resolutions = c.GlobalResolutions
+			} else {
+				site.Resolutions = defaultResolutions
+			}
+		}
+
+		// Merge Expiration
+		if site.Expiration == 0 {
+			if c.GlobalExpiration != 0 {
+				site.Expiration = c.GlobalExpiration
+			} else {
+				site.Expiration = defaultExpiration
+			}
+		}
+	}
 }
 
 // Load YAML config and apply defaults
@@ -100,12 +115,12 @@ func LoadConfig(path string) (*Config, error) {
 	return &cfg, nil
 }
 
-func NewSiteFromConfig(cfg SiteConfig) (site.Site, error) {
+func NewSiteFromConfig(cfg SiteConfig, cacheDir string) (site.Site, error) {
 	switch cfg.Type {
 	case "ncore":
-		return ncore.New(cfg.Username, cfg.Password), nil
+		return ncore.New(cfg.Username, cfg.Password, cacheDir), nil
 	case "newinsane":
-		return newinsane.New(cfg.Username, cfg.Password), nil
+		return newinsane.New(cfg.Username, cfg.Password, cacheDir), nil
 	default:
 		return nil, fmt.Errorf("unknown site type: %s", cfg.Type)
 	}
@@ -115,13 +130,13 @@ func BuildSiteMap(cfg *Config, useCache bool) (map[string]site.Site, error) {
 	siteMap := make(map[string]site.Site, len(cfg.Sites))
 
 	for _, sc := range cfg.Sites {
-		s, err := NewSiteFromConfig(sc)
+		s, err := NewSiteFromConfig(sc, cfg.CacheDir)
 		if err != nil {
 			return nil, err
 		}
 
 		if useCache {
-			s, err = site.NewCachedSite(s, sc.Type)
+			s, err = site.NewCachedSite(s, sc.Type, cfg.CacheDir)
 			if err != nil {
 				return nil, err
 			}

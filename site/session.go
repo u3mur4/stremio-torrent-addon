@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -27,7 +28,7 @@ type LoginConfig struct {
 	FormFields url.Values
 }
 
-func NewSession(site string, config LoginConfig) (*Session, error) {
+func NewSession(site string, config LoginConfig, cacheDir string) (*Session, error) {
 	u, err := url.Parse(site)
 	if err != nil {
 		return nil, err
@@ -37,7 +38,7 @@ func NewSession(site string, config LoginConfig) (*Session, error) {
 	u.Path = strings.TrimRight(u.Path, "/")
 
 	jar, err := jujucookiejar.New(&jujucookiejar.Options{
-		Filename: u.Host + ".json",
+		Filename: filepath.Join(cacheDir, "cookies", u.Host+".json"),
 	})
 	if err != nil {
 		return nil, err
