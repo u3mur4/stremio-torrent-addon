@@ -2,11 +2,9 @@ package addon
 
 import (
 	"fmt"
+	"io"
 	"os"
-	"path/filepath"
-	"strings"
 	"sync"
-	"time"
 
 	"github.com/anacrolix/torrent"
 	"github.com/sirupsen/logrus"
@@ -14,11 +12,10 @@ import (
 
 type TorrentServer struct {
 	client         *torrent.Client
-	TorrentsDir    string
-	DownloadsDir   string
 	TorrentsCache  map[string]*torrent.Torrent
 	PausedTorrents map[string]int
 	ActiveStreams  map[string]int
+	store          Store
 	mu             sync.Mutex
 }
 
@@ -38,144 +35,183 @@ func NewTorrentServer(downloadsDir, torrentsDir string) (*TorrentServer, error) 
 	if err != nil {
 		return nil, err
 	}
-	err = ensureDirExists(torrentsDir)
-	if err != nil {
-		return nil, err
-	}
 
 	client, err := torrent.NewClient(newTorrentClientConfig(downloadsDir, 42069, true))
 	if err != nil {
 		return nil, err
 	}
 
-	return &TorrentServer{
+	store, err := LoadFileStore(torrentsDir)
+	if err != nil {
+		return nil, err
+	}
+
+	server := &TorrentServer{
 		client:         client,
-		TorrentsDir:    torrentsDir,
-		DownloadsDir:   downloadsDir,
 		TorrentsCache:  map[string]*torrent.Torrent{},
 		PausedTorrents: map[string]int{},
 		ActiveStreams:  map[string]int{},
-	}, nil
+		store:          store,
+	}
+
+	server.LoadTorrents()
+	return server, nil
 }
 
 func (s *TorrentServer) GetTorrent(key string) (*torrent.Torrent, error) {
-	if torrent, ok := s.TorrentsCache[key]; ok {
-		return torrent, nil
-	}
-	return nil, fmt.Errorf("torrent %s not found", key)
-}
-
-type TorrentInfo struct {
-	Key     string
-	Torrent *torrent.Torrent
-}
-
-func (s *TorrentServer) ListTorrents() []TorrentInfo {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	items := make([]TorrentInfo, 0, len(s.TorrentsCache))
-	for key, tr := range s.TorrentsCache {
-		items = append(items, TorrentInfo{Key: key, Torrent: tr})
+	if torrent, ok := s.TorrentsCache[key]; ok {
+		return torrent, nil
 	}
-	return items
+
+	return nil, fmt.Errorf("torrent %s not found", key)
 }
 
-func (s *TorrentServer) AddTorrent(key string, torrentPath string, download bool) (*torrent.Torrent, error) {
+func (s *TorrentServer) AllTorrents() map[string]*torrent.Torrent {
+	return s.TorrentsCache
+}
+
+// Info returns torrent info without downloading data
+func (s *TorrentServer) Info(key string, data io.Reader) (*torrent.Torrent, error) {
+	tmpFile, err := os.CreateTemp("", "*.torrent")
+	if err != nil {
+		return nil, err
+	}
+	defer tmpFile.Close()
+	defer os.Remove(tmpFile.Name())
+
+	_, err = io.Copy(tmpFile, data)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.add(key, tmpFile.Name(), false)
+}
+
+// Add adds torrent and downloads it
+func (s *TorrentServer) Add(key string, data io.Reader) (*torrent.Torrent, error) {
+	torrentPath, err := s.store.Save(key, data)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.add(key, torrentPath, true)
+}
+
+func (s *TorrentServer) add(key string, torrentPath string, download bool) (*torrent.Torrent, error) {
 	tr, err := s.client.AddTorrentFromFile(torrentPath)
 	if err != nil {
 		return nil, err
 	}
 	<-tr.GotInfo()
-	logrus.WithField("path", torrentPath).WithField("key", key).Debug("new torrent added")
+	logrus.WithField("key", key).Debug("new torrent added")
 
 	if download {
+		s.TorrentsCache[key] = tr
 		go tr.DownloadAll()
 	}
 
-	s.TorrentsCache[key] = tr
 	return tr, nil
 }
 
-func (s *TorrentServer) DeleteOldTorrentWithData(sites []SiteConfig) error {
-	files, err := os.ReadDir(s.TorrentsDir)
+func (s *TorrentServer) Delete(key string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	t, err := s.GetTorrent(key)
 	if err != nil {
 		return err
 	}
 
-	siteExpirations := make(map[string]time.Duration)
-	for _, s := range sites {
-		siteExpirations[s.Type] = ParseExpiration(s.Expiration)
-	}
+	t.Drop()
 
-	now := time.Now()
-	toDelete := []struct {
-		path       string
-		dataPath   string
-		site       string
-		expiration time.Duration
-	}{}
-
-	for _, file := range files {
-		info, _ := file.Info()
-		parts := strings.Split(file.Name(), "_")
-		if len(parts) < 1 {
-			continue
-		}
-		site := parts[0]
-		expiration := siteExpirations[site]
-		if expiration == 0 {
-			expiration = 7 * 24 * time.Hour
-		}
-
-		if now.Sub(info.ModTime()) > expiration {
-			torrentPath := filepath.Join(s.TorrentsDir, file.Name())
-			toDelete = append(toDelete, struct {
-				path       string
-				dataPath   string
-				site       string
-				expiration time.Duration
-			}{path: torrentPath, site: site, expiration: expiration})
-		}
-	}
-
-	if len(toDelete) == 0 {
-		return nil
-	}
-
-	tmpClient, err := torrent.NewClient(newTorrentClientConfig(s.DownloadsDir, 42070, false))
+	err = s.store.Delete(key)
 	if err != nil {
 		return err
 	}
-	defer tmpClient.Close()
 
-	for _, item := range toDelete {
-		t, err := tmpClient.AddTorrentFromFile(item.path)
-		if err != nil {
-			logrus.WithError(err).WithField("torrent", item.path).Warn("failed to add torrent")
-			continue
+	for _, f := range t.Files() {
+		if err := os.Remove(f.Path()); err != nil {
+			return err
 		}
-		item.dataPath = filepath.Join(s.DownloadsDir, t.Name())
-		logrus.WithField("torrent", item.path).WithField("data", item.dataPath).Info("deleting old torrent and data")
-
-		os.RemoveAll(item.path)
-		os.RemoveAll(item.dataPath)
 	}
 
 	return nil
 }
 
-func (s *TorrentServer) LoadTorrents() error {
-	files, err := os.ReadDir(s.TorrentsDir)
-	if err != nil {
-		return err
-	}
+func (s *TorrentServer) DeleteOldTorrentWithData(sites []SiteConfig) error {
+	// files, err := os.ReadDir(s.TorrentsDir)
+	// if err != nil {
+	// 	return err
+	// }
 
-	for _, file := range files {
-		if !file.IsDir() {
-			torrentPath := filepath.Join(s.TorrentsDir, file.Name())
-			s.AddTorrent(file.Name(), torrentPath, true)
-		}
+	// siteExpirations := make(map[string]time.Duration)
+	// for _, s := range sites {
+	// 	siteExpirations[s.Type] = ParseExpiration(s.Expiration)
+	// }
+
+	// now := time.Now()
+	// toDelete := []struct {
+	// 	path       string
+	// 	dataPath   string
+	// 	site       string
+	// 	expiration time.Duration
+	// }{}
+
+	// for _, file := range files {
+	// 	info, _ := file.Info()
+	// 	parts := strings.Split(file.Name(), "_")
+	// 	if len(parts) < 1 {
+	// 		continue
+	// 	}
+	// 	site := parts[0]
+	// 	expiration := siteExpirations[site]
+	// 	if expiration == 0 {
+	// 		expiration = 7 * 24 * time.Hour
+	// 	}
+
+	// 	if now.Sub(info.ModTime()) > expiration {
+	// 		torrentPath := filepath.Join(s.TorrentsDir, file.Name())
+	// 		toDelete = append(toDelete, struct {
+	// 			path       string
+	// 			dataPath   string
+	// 			site       string
+	// 			expiration time.Duration
+	// 		}{path: torrentPath, site: site, expiration: expiration})
+	// 	}
+	// }
+
+	// if len(toDelete) == 0 {
+	// 	return nil
+	// }
+
+	// tmpClient, err := torrent.NewClient(newTorrentClientConfig(s.DownloadsDir, 42070, false))
+	// if err != nil {
+	// 	return err
+	// }
+	// defer tmpClient.Close()
+
+	// for _, item := range toDelete {
+	// 	t, err := tmpClient.AddTorrentFromFile(item.path)
+	// 	if err != nil {
+	// 		logrus.WithError(err).WithField("torrent", item.path).Warn("failed to add torrent")
+	// 		continue
+	// 	}
+	// 	item.dataPath = filepath.Join(s.DownloadsDir, t.Name())
+	// 	logrus.WithField("torrent", item.path).WithField("data", item.dataPath).Info("deleting old torrent and data")
+
+	// 	os.RemoveAll(item.path)
+	// 	os.RemoveAll(item.dataPath)
+	// }
+
+	return nil
+}
+
+func (s *TorrentServer) LoadTorrents() error {
+	for key, torrentPath := range s.store.List() {
+		s.add(key, torrentPath, true)
 	}
 	return nil
 }

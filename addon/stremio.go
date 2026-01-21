@@ -35,8 +35,12 @@ type Stream struct {
 	BehaviorHints StreamBehaviorHints `json:"behaviorHints"`
 }
 
-func (a *Addon) Manifest(siteName string) Manifest {
-	return Manifest{
+func (a *Addon) Manifest(siteName string) (*Manifest, error) {
+	if _, ok := a.sites[siteName]; !ok {
+		return nil, fmt.Errorf("site %s not found", siteName)
+	}
+
+	return &Manifest{
 		ID: fmt.Sprintf("torrent.%s", siteName),
 		BehaviorHints: ManifestBehaviorHints{
 			Adult:                 false,
@@ -51,11 +55,11 @@ func (a *Addon) Manifest(siteName string) Manifest {
 		Types:       []string{"movie", "series"},
 		IDPrefixes:  []string{"tt"},
 		Logo:        "https://www.stremio.com/website/stremio-logo-small.png",
-	}
+	}, nil
 }
 
 func (a *Addon) Search(site string, request site.SearchRequest) []Stream {
-	results := a.site.Search(request)
+	results := a.sites[site].Search(request)
 	streams := make([]Stream, 0, len(results))
 	for _, result := range results {
 		// TODO: hack to build binary

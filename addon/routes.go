@@ -29,7 +29,12 @@ func (a *Addon) Router() *gin.Engine {
 
 func handleManifest(a *Addon) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.JSON(200, a.Manifest(c.Param("site")))
+		manifest, err := a.Manifest(c.Param("site"))
+		if err != nil {
+			c.JSON(404, gin.H{"error": "Site not found"})
+			return
+		}
+		c.JSON(200, manifest)
 	}
 }
 
@@ -113,16 +118,10 @@ func handlePlayGet(a *Addon) gin.HandlerFunc {
 
 func handleTorrents(a *Addon) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		torrents := a.torrentServer.ListTorrents()
-
-		expirations := make(map[string]time.Duration)
-		for _, s := range a.config.Sites {
-			expirations[s.Type] = ParseExpiration(s.Expiration)
-		}
+		torrents := a.torrentServer.AllTorrents()
 
 		infos := make([]torrentRow, 0, len(torrents))
-		for _, item := range torrents {
-			tr := item.Torrent
+		for key, tr := range torrents {
 			info := torrentRow{Name: tr.Name()}
 
 			if tr.Info() != nil {
@@ -144,13 +143,18 @@ func handleTorrents(a *Addon) gin.HandlerFunc {
 			info.DownSpeed = formatBytes(stats.BytesReadData.Int64())
 			info.UpSpeed = formatBytes(stats.BytesWrittenData.Int64())
 
-			parts := strings.Split(item.Key, "_")
+			parts := strings.Split(key, "_")
 			if len(parts) > 0 && tr.Info() != nil {
-				expiration := expirations[parts[0]]
+				siteConfig, err := a.config.GetSiteConfig(parts[0])
+				if err != nil {
+					logrus.Warnf("Failed to get site config for %s: %v", parts[0], err)
+					continue
+				}
+				expiration := siteConfig.Expiration
 				if expiration == 0 {
 					expiration = 7 * 24 * time.Hour
 				}
-				if fileInfo, err := os.Stat(filepath.Join(a.config.TorrentsDir, item.Key)); err == nil {
+				if fileInfo, err := os.Stat(filepath.Join(a.config.TorrentsDir, key)); err == nil {
 					remaining := fileInfo.ModTime().Add(expiration).Sub(time.Now())
 					if remaining > 0 {
 						info.TimeUntilDeletion = formatDuration(remaining)

@@ -2,9 +2,7 @@ package addon
 
 import (
 	"fmt"
-	"io"
 	"net/url"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -12,13 +10,21 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 	"github.com/u3mur4/stremio-torrent-addon/site"
-	"github.com/u3mur4/stremio-torrent-addon/site/ncore"
 )
 
 type Addon struct {
-	site          site.Site
+	sites         map[string]site.Site
 	torrentServer *TorrentServer
 	config        *Config
+}
+
+type Key struct {
+	Site string
+	ID   string
+}
+
+func (k Key) String() string {
+	return fmt.Sprintf("%s_%s", k.Site, k.ID)
 }
 
 func New(configPath string) (*Addon, error) {
@@ -42,22 +48,13 @@ func New(configPath string) (*Addon, error) {
 	server.DeleteOldTorrentWithData(config.Sites)
 	server.LoadTorrents()
 
-	expirations := make(map[string]time.Duration)
-	for _, s := range config.Sites {
-		expirations[s.Type] = ParseExpiration(s.Expiration)
-	}
-
-	ncoreConfig := config.Sites[1]
-	if ncoreConfig.Type != "ncore" {
-		panic("ncore site not found")
-	}
-	ncoreSite, err := site.NewCachedSite(ncore.New(ncoreConfig.Username, ncoreConfig.Password), "ncore")
+	sites, err := BuildSiteMap(config, true)
 	if err != nil {
-		logrus.Fatalf("Failed to create ncore site: %v", err)
+		logrus.Fatalf("Failed to build site map: %v", err)
 		return nil, err
 	}
 
-	return &Addon{site: ncoreSite, torrentServer: server, config: config}, nil
+	return &Addon{sites: sites, torrentServer: server, config: config}, nil
 }
 
 func (a *Addon) Run() error {
@@ -111,24 +108,15 @@ func (a *Addon) Run() error {
 }
 
 func (a *Addon) Torrent(site, torrentID string, download bool) (*ts.Torrent, error) {
-	key := fmt.Sprintf("%s_%s", site, torrentID)
-	if tr, err := a.torrentServer.GetTorrent(key); err == nil {
+	key := Key{Site: site, ID: torrentID}
+	if tr, err := a.torrentServer.GetTorrent(key.String()); err == nil {
 		return tr, nil
 	}
 
-	// TODO: hack to build binary
-	torrentReader, err := a.site.Download(torrentID)
+	torrentReader, err := a.sites[site].Download(torrentID)
 	if err != nil {
 		return nil, err
 	}
 
-	torrentBytes, err := io.ReadAll(torrentReader)
-	if err != nil {
-		return nil, err
-	}
-
-	torrentPath := "/tmp/" + torrentID + ".torrent"
-	os.WriteFile(torrentPath, torrentBytes, 0644)
-
-	return a.torrentServer.AddTorrent(key, torrentPath, download)
+	return a.torrentServer.Add(key.String(), torrentReader)
 }
