@@ -39,10 +39,7 @@ func New(username, password string, languages, resolutions []string) site.Site {
 }
 
 func (s *NCoreSite) Search(request site.SearchRequest) []site.SearchResult {
-	return site.GenericSearch(s, request, site.SearchOptions{
-		Languages: []string{"hun", "eng"},
-		Limit:     20,
-	}, func() (io.Reader, error) {
+	return site.GenericSearch(s, request, func() (io.Reader, error) {
 		if request.ImdbID == "" {
 			return nil, nil
 		}
