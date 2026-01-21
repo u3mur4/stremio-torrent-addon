@@ -34,6 +34,15 @@ func newTorrentClientConfig(dataDir string, listenPort int, seed bool) *torrent.
 }
 
 func NewTorrentServer(downloadsDir, torrentsDir string) (*TorrentServer, error) {
+	err := ensureDirExists(downloadsDir)
+	if err != nil {
+		return nil, err
+	}
+	err = ensureDirExists(torrentsDir)
+	if err != nil {
+		return nil, err
+	}
+
 	client, err := torrent.NewClient(newTorrentClientConfig(downloadsDir, 42069, true))
 	if err != nil {
 		return nil, err

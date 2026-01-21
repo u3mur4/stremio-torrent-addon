@@ -34,7 +34,7 @@ func New(configPath string) (*Addon, error) {
 		logrus.SetLevel(logrus.WarnLevel)
 	}
 
-	server, err := config.TorrentServer()
+	server, err := NewTorrentServer(config.DownloadDir, config.TorrentsDir)
 	if err != nil {
 		logrus.Fatalf("Failed to create torrent server: %v", err)
 		return nil, err

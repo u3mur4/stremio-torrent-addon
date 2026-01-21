@@ -3,6 +3,7 @@ package addon
 import (
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -162,4 +163,11 @@ func FormatBytes(b int) string {
 		return fmt.Sprintf("%.1f GB", float64(b)/(unit*unit*unit))
 	}
 	return fmt.Sprintf("%.1f TB", float64(b)/(unit*unit*unit*unit))
+}
+
+func ensureDirExists(path string) error {
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		return os.MkdirAll(path, 0755)
+	}
+	return nil
 }

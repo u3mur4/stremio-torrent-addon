@@ -20,19 +20,8 @@ type Config struct {
 	DownloadDir string       `yaml:"downloads_dir"`
 	TorrentsDir string       `yaml:"torrents_dir"`
 	LogLevel    string       `yaml:"log_level"`
-	Sites       []SiteConfig `yaml:"sites"`
 	DesecToken  string       `yaml:"desec_token"`
-}
-
-func (c *Config) TorrentServer() (*TorrentServer, error) {
-	return NewTorrentServer(c.DownloadDir, c.TorrentsDir)
-}
-
-func (c *Config) ensureDirExists(path string) error {
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		return os.MkdirAll(path, 0755)
-	}
-	return nil
+	Sites       []SiteConfig `yaml:"sites"`
 }
 
 func LoadConfig(configPath string) (*Config, error) {
@@ -44,14 +33,6 @@ func LoadConfig(configPath string) (*Config, error) {
 	var config Config
 	err = yaml.Unmarshal(f, &config)
 	if err != nil {
-		return nil, err
-	}
-
-	if err := config.ensureDirExists(config.DownloadDir); err != nil {
-		return nil, err
-	}
-
-	if err := config.ensureDirExists(config.TorrentsDir); err != nil {
 		return nil, err
 	}
 
