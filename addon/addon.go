@@ -41,7 +41,7 @@ func New(configPath string) (*Addon, error) {
 
 	expirations := make(map[string]time.Duration)
 	for _, s := range config.Sites {
-		expirations[s.Type] = site.ParseExpiration(s.Expiration)
+		expirations[s.Type] = ParseExpiration(s.Expiration)
 	}
 
 	service := site.NewService(config.TorrentsDir, expirations)

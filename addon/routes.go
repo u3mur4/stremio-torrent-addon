@@ -117,7 +117,7 @@ func handleTorrents(a *Addon) gin.HandlerFunc {
 
 		expirations := make(map[string]time.Duration)
 		for _, s := range a.config.Sites {
-			expirations[s.Type] = site.ParseExpiration(s.Expiration)
+			expirations[s.Type] = ParseExpiration(s.Expiration)
 		}
 
 		infos := make([]torrentRow, 0, len(torrents))

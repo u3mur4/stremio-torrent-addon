@@ -99,7 +99,7 @@ func (s *TorrentServer) DeleteOldTorrentWithData(sites []SiteConfig) error {
 
 	siteExpirations := make(map[string]time.Duration)
 	for _, s := range sites {
-		siteExpirations[s.Type] = site.ParseExpiration(s.Expiration)
+		siteExpirations[s.Type] = ParseExpiration(s.Expiration)
 	}
 
 	now := time.Now()
