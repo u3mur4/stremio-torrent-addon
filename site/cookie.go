@@ -14,7 +14,7 @@ import (
 
 type SiteClient struct {
 	mu          sync.Mutex
-	siteURL     *url.URL
+	SiteURL     *url.URL
 	loginConfig LoginConfig
 	jar         *jujucookiejar.Jar
 	client      *http.Client
@@ -29,7 +29,7 @@ func NewSiteClient(siteURL *url.URL, loginConfig LoginConfig) (*SiteClient, erro
 	}
 
 	return &SiteClient{
-		siteURL:     siteURL,
+		SiteURL:     siteURL,
 		loginConfig: loginConfig,
 		jar:         jar,
 		client:      &http.Client{Jar: jar},
@@ -57,12 +57,12 @@ func (c *SiteClient) Do(req *http.Request) (io.ReadCloser, int, error) {
 }
 
 func (c *SiteClient) isAuthenticated() bool {
-	cookies := c.client.Jar.Cookies(c.siteURL)
+	cookies := c.client.Jar.Cookies(c.SiteURL)
 	return len(cookies) > 0
 }
 
 func (c *SiteClient) login() error {
-	loginURL := c.siteURL.JoinPath(c.loginConfig.LoginPath)
+	loginURL := c.SiteURL.JoinPath(c.loginConfig.LoginPath)
 	data := c.loginConfig.FormFields.Encode()
 	req, err := http.NewRequest("POST", loginURL.String(), strings.NewReader(data))
 	if err != nil {
@@ -86,12 +86,7 @@ func (c *SiteClient) login() error {
 	return nil
 }
 
-func (c *SiteClient) Download(buildRequest func(string) (*http.Request, error), torrentID string) (io.Reader, error) {
-	req, err := buildRequest(torrentID)
-	if err != nil {
-		return nil, err
-	}
-
+func (c *SiteClient) Download(req *http.Request) (io.Reader, error) {
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
 
 	body, status, err := c.Do(req)

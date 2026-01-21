@@ -29,22 +29,15 @@ type SiteParser interface {
 	ParseResults(body io.Reader) ([]TorrentDetails, error)
 }
 
-type PostProcessor func([]TorrentDetails)
-
 type SearchOptions struct {
 	Languages   []string
 	Resolutions []string
 	Limit       int
-	PostProcess []PostProcessor
 }
 
 func (o *SearchOptions) SetLimit(l int) *SearchOptions       { o.Limit = l; return o }
 func (o *SearchOptions) SetLangs(l ...string) *SearchOptions { o.Languages = l; return o }
 func (o *SearchOptions) SetRes(r ...string) *SearchOptions   { o.Resolutions = r; return o }
-func (o *SearchOptions) AddPost(p ...PostProcessor) *SearchOptions {
-	o.PostProcess = append(o.PostProcess, p...)
-	return o
-}
 
 func GenericSearch(site SiteParser, request SearchRequest, opts SearchOptions, searchFunc func() (io.ReadCloser, error)) []SearchResult {
 	body, err := searchFunc()
@@ -56,10 +49,6 @@ func GenericSearch(site SiteParser, request SearchRequest, opts SearchOptions, s
 	details, err := site.ParseResults(body)
 	if err != nil || len(details) == 0 {
 		return nil
-	}
-
-	for _, pp := range opts.PostProcess {
-		pp(details)
 	}
 
 	ranked := Rank(details, opts.Languages, opts.Resolutions, request.Season, request.Episode, opts.Limit)

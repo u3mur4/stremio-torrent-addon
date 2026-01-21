@@ -125,7 +125,17 @@ func (s *NCoreSite) extractDownloadKey(doc *goquery.Document) {
 }
 
 func (s *NCoreSite) Download(id string) (io.Reader, error) {
-	return s.Client.Download(func(torrentID string) (*http.Request, error) {
-		return http.NewRequest("GET", fmt.Sprintf("https://ncore.pro/torrents.php?action=download&id=%s&key=%s", torrentID, s.downloadKey), nil)
-	}, id)
+	u := s.Client.SiteURL.JoinPath("torrents.php")
+	u.RawQuery = url.Values{
+		"action": {"download"},
+		"id":     {id},
+		"key":    {s.downloadKey},
+	}.Encode()
+
+	req, err := http.NewRequest(http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.Client.Download(req)
 }
