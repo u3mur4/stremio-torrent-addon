@@ -2,7 +2,6 @@ package addon
 
 import (
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 	"time"
@@ -63,13 +62,13 @@ func (c *Config) ApplyDefaults() {
 	if c.CacheDir == "" {
 		userCacheDir, err := os.UserCacheDir()
 		if err != nil {
-			logrus.Fatal("Failed to get user cache directory: %v", err)
+			logrus.WithError(err).Fatal("Failed to get user cache directory")
 		}
 		c.CacheDir = filepath.Join(userCacheDir, "stremio-torrent-addon")
 	}
 	err := ensureDirExists(c.CacheDir)
 	if err != nil {
-		logrus.Fatal("Failed to create cache directory: %v", err)
+		logrus.WithError(err).Fatal("Failed to create cache directory")
 	}
 
 	if c.TorrentsDir == "" {
@@ -77,11 +76,11 @@ func (c *Config) ApplyDefaults() {
 	}
 	err = ensureDirExists(c.TorrentsDir)
 	if err != nil {
-		logrus.Fatal("Failed to create torrents directory: %v", err)
+		logrus.WithError(err).Fatal("Failed to create torrents directory")
 	}
 
 	if c.DownloadDir == "" {
-		log.Fatal("Download directory is not set")
+		logrus.Fatal("Download directory is not set")
 	}
 
 	for i := range c.Sites {
