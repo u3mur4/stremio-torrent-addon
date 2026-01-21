@@ -1,20 +1,5 @@
 package site
 
-import (
-	"strings"
-)
-
-func (f *File) GetName() string         { return f.Name }
-func (f *File) GetSizeString() string   { return f.Size }
-func (f *File) GetSize() (int64, error) { return f.Bytes, nil }
-func (f *File) GetSeasonAndEpisode() ([]int, []int) {
-	return ParseSeasonsAndEpisodes(f.Name)
-}
-func (f *File) IsVideo() bool {
-	ct := GetContentTypeFromExtension(f.Name)
-	return strings.HasPrefix(ct, "video/")
-}
-
 type GenericDetails struct {
 	ID          string
 	FileId      string

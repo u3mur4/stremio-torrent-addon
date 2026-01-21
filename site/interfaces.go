@@ -3,11 +3,10 @@ package site
 import "io"
 
 type SearchRequest struct {
-	Site        string
 	ImdbID      string
+	ContentType string
 	Season      int
 	Episode     int
-	ContentType string
 }
 
 type SearchResult struct {
@@ -29,11 +28,6 @@ type TorrentDetails interface {
 	GetSeasonAndEpisode() ([]int, []int)
 }
 
-type File struct {
-	Name  string
-	Size  string
-	Bytes int64
-}
 
 type Searcher interface {
 	Search(request SearchRequest) []SearchResult
