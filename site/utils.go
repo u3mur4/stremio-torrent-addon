@@ -1,6 +1,7 @@
 package site
 
 import (
+	"fmt"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -150,3 +151,19 @@ func ParseLanguages(name string) []string {
 	return languages
 }
 
+func FormatBytes(b int) string {
+	if b < 1024 {
+		return fmt.Sprintf("%d B", b)
+	}
+	const unit = 1024
+	if b < unit*unit {
+		return fmt.Sprintf("%.1f KB", float64(b)/unit)
+	}
+	if b < unit*unit*unit {
+		return fmt.Sprintf("%.1f MB", float64(b)/(unit*unit))
+	}
+	if b < unit*unit*unit*unit {
+		return fmt.Sprintf("%.1f GB", float64(b)/(unit*unit*unit))
+	}
+	return fmt.Sprintf("%.1f TB", float64(b)/(unit*unit*unit*unit))
+}

@@ -32,9 +32,9 @@ func (b *DescriptionBuilder) Res(resolution string) *DescriptionBuilder {
 	return b
 }
 
-func (b *DescriptionBuilder) Size(size string) *DescriptionBuilder {
+func (b *DescriptionBuilder) Size(size int) *DescriptionBuilder {
 	b.b.WriteString("💾 ")
-	b.b.WriteString(size)
+	b.b.WriteString(FormatBytes(size))
 	b.written = true
 	return b
 }
@@ -91,14 +91,12 @@ func (b *DescriptionBuilder) String() string {
 	return b.b.String()
 }
 
-func BuildDescription(releaseName, size string, seeders, leechers int) string {
-	languages := ParseLanguages(releaseName)
-	resolution := ParseResolution(releaseName)
+func BuildDescriptionFromTorrent(torrent Torrent) string {
 	b := NewDescriptionBuilder()
-	b.Title(releaseName).NewLine()
-	b.Size(size).Pipe()
-	b.Res(resolution).Pipe()
-	b.Languages(languages).Pipe()
-	b.SeedersLeechers(seeders, leechers)
+	b.Title(torrent.GetReleaseName()).NewLine()
+	b.Size(torrent.GetSize()).Pipe()
+	b.Res(torrent.GetResolution()).Pipe()
+	b.Languages(torrent.GetLanguages()).Pipe()
+	b.SeedersLeechers(torrent.GetSeeders(), torrent.GetLeechers())
 	return b.String()
 }

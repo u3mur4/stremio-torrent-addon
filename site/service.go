@@ -58,7 +58,7 @@ func (s *Service) Search(siteName string, request SearchRequest) []SearchResult 
 			results = append(results, SearchResult{
 				Id:          torrent.GetID(),
 				FileId:      "0",
-				Description: torrent.GetReleaseName(),
+				Description: BuildDescriptionFromTorrent(torrent),
 			})
 		}
 		return results
