@@ -41,18 +41,12 @@ func DefaultScoringConfig() ScoringConfig {
 	}
 }
 
-func Rank(torrents []site.TorrentInfo, languages, resolutions []string, targetSeason, targetEpisode int) []site.TorrentInfo {
+func Rank(torrents []site.TorrentInfo, req RankingRequest) []site.TorrentInfo {
 	if len(torrents) == 0 {
 		return torrents
 	}
 
 	config := DefaultScoringConfig()
-	req := RankingRequest{
-		TargetSeason:         targetSeason,
-		TargetEpisode:        targetEpisode,
-		PreferredLanguages:   languages,
-		PreferredResolutions: resolutions,
-	}
 
 	type scoredTorrentInfo struct {
 		item  site.TorrentInfo
