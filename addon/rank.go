@@ -9,56 +9,59 @@ import (
 )
 
 type RankingRequest struct {
-	TargetSeason  int
-	TargetEpisode int
-}
-
-type ScoringConfig struct {
-	BaseScore            int
-	SeasonWeight         int
-	EpisodeWeight        int
-	LanguageWeight       int
-	ResolutionWeight     int
-	SizeWeight           int
-	UnknownPenalty       int
-	MinSize              int
-	MaxSize              int
+	TargetSeason         int
+	TargetEpisode        int
 	PreferredLanguages   []string
 	PreferredResolutions []string
 }
 
-func DefaultScoringConfig(languages, resolutions []string) ScoringConfig {
+type ScoringConfig struct {
+	BaseScore        int
+	SeasonWeight     int
+	EpisodeWeight    int
+	LanguageWeight   int
+	ResolutionWeight int
+	SizeWeight       int
+	UnknownPenalty   int
+	MinSize          int
+	MaxSize          int
+}
+
+func DefaultScoringConfig() ScoringConfig {
 	return ScoringConfig{
-		BaseScore:            10,
-		SeasonWeight:         2,
-		EpisodeWeight:        1,
-		LanguageWeight:       1,
-		ResolutionWeight:     1,
-		SizeWeight:           1,
-		UnknownPenalty:       1,
-		MinSize:              int(1 << 30),
-		MaxSize:              int(30 * 1024 * 1024 * 1024),
-		PreferredLanguages:   languages,
-		PreferredResolutions: resolutions,
+		BaseScore:        10,
+		SeasonWeight:     2,
+		EpisodeWeight:    1,
+		LanguageWeight:   1,
+		ResolutionWeight: 1,
+		SizeWeight:       1,
+		UnknownPenalty:   1,
+		MinSize:          int(1 << 30),
+		MaxSize:          int(30 * 1024 * 1024 * 1024),
 	}
 }
 
-func Rank(torrents []site.TorrentInfo, languages, resolutions []string, season, episode int) []site.TorrentInfo {
+func Rank(torrents []site.TorrentInfo, languages, resolutions []string, targetSeason, targetEpisode int) []site.TorrentInfo {
 	if len(torrents) == 0 {
-		return nil
+		return torrents
 	}
 
-	config := DefaultScoringConfig(languages, resolutions)
-	req := RankingRequest{TargetSeason: season, TargetEpisode: episode}
+	config := DefaultScoringConfig()
+	req := RankingRequest{
+		TargetSeason:         targetSeason,
+		TargetEpisode:        targetEpisode,
+		PreferredLanguages:   languages,
+		PreferredResolutions: resolutions,
+	}
 
-	type scoredItem struct {
+	type scoredTorrentInfo struct {
 		item  site.TorrentInfo
 		score int
 	}
 
-	scored := make([]scoredItem, len(torrents))
+	scored := make([]scoredTorrentInfo, len(torrents))
 	for i, item := range torrents {
-		scored[i] = scoredItem{item: item, score: scoreTorrent(item, req, config)}
+		scored[i] = scoredTorrentInfo{item: item, score: scoreTorrent(item, req, config)}
 	}
 
 	sort.SliceStable(scored, func(i, j int) bool {
@@ -77,11 +80,11 @@ func scoreTorrent(torrent site.TorrentInfo, req RankingRequest, config ScoringCo
 
 	itemLanguages := torrent.GetLanguages()
 	foundLang := false
-	for i, language := range config.PreferredLanguages {
+	for i, language := range req.PreferredLanguages {
 		for _, itemLang := range itemLanguages {
 			if language == itemLang {
 				foundLang = true
-				point += (len(config.PreferredLanguages) - i) * config.LanguageWeight
+				point += (len(req.PreferredLanguages) - i) * config.LanguageWeight
 				break
 			}
 		}
@@ -92,10 +95,10 @@ func scoreTorrent(torrent site.TorrentInfo, req RankingRequest, config ScoringCo
 
 	itemResolution := torrent.GetResolution()
 	foundResolution := false
-	for i, resolution := range config.PreferredResolutions {
+	for i, resolution := range req.PreferredResolutions {
 		if strings.EqualFold(itemResolution, resolution) {
 			foundResolution = true
-			point += (len(config.PreferredResolutions) - i) * config.ResolutionWeight
+			point += (len(req.PreferredResolutions) - i) * config.ResolutionWeight
 		}
 	}
 	if !foundResolution {
