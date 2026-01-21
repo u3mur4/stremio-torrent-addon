@@ -41,8 +41,8 @@ func DefaultScoringConfig(languages, resolutions []string) ScoringConfig {
 	}
 }
 
-func Rank(items []Torrent, languages, resolutions []string, season, episode int, limit int) []Torrent {
-	if len(items) == 0 {
+func Rank(torrents []Torrent, languages, resolutions []string, season, episode int) []Torrent {
+	if len(torrents) == 0 {
 		return nil
 	}
 
@@ -54,29 +54,26 @@ func Rank(items []Torrent, languages, resolutions []string, season, episode int,
 		score int
 	}
 
-	scored := make([]scoredItem, len(items))
-	for i, item := range items {
-		scored[i] = scoredItem{item: item, score: scoreItem(item, req, config)}
+	scored := make([]scoredItem, len(torrents))
+	for i, item := range torrents {
+		scored[i] = scoredItem{item: item, score: scoreTorrent(item, req, config)}
 	}
 
 	sort.SliceStable(scored, func(i, j int) bool {
 		return scored[i].score > scored[j].score
 	})
 
-	result := make([]Torrent, 0, limit)
+	result := make([]Torrent, 0, len(scored))
 	for _, s := range scored {
-		if len(result) >= limit {
-			break
-		}
 		result = append(result, s.item)
 	}
 	return result
 }
 
-func scoreItem(item Torrent, req RankingRequest, config ScoringConfig) int {
+func scoreTorrent(torrent Torrent, req RankingRequest, config ScoringConfig) int {
 	point := 0
 
-	itemLanguages := item.GetLanguages()
+	itemLanguages := torrent.GetLanguages()
 	foundLang := false
 	for i, language := range config.PreferredLanguages {
 		for _, itemLang := range itemLanguages {
@@ -91,7 +88,7 @@ func scoreItem(item Torrent, req RankingRequest, config ScoringConfig) int {
 		point -= config.UnknownPenalty
 	}
 
-	itemResolution := item.GetResolution()
+	itemResolution := torrent.GetResolution()
 	foundResolution := false
 	for i, resolution := range config.PreferredResolutions {
 		if strings.EqualFold(itemResolution, resolution) {
@@ -103,10 +100,10 @@ func scoreItem(item Torrent, req RankingRequest, config ScoringConfig) int {
 		point -= config.UnknownPenalty
 	}
 
-	actualSeasons, actualEpisodes := item.GetSeasonAndEpisode()
+	actualSeasons, actualEpisodes := torrent.GetSeasonAndEpisode()
 	point += calculateCloseness(req.TargetSeason, req.TargetEpisode, actualSeasons, actualEpisodes, config)
 
-	size := item.GetSize()
+	size := torrent.GetSize()
 	if size < config.MinSize {
 		size = config.MinSize
 	}
