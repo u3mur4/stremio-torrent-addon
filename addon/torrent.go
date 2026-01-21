@@ -10,18 +10,16 @@ import (
 
 	"github.com/anacrolix/torrent"
 	"github.com/sirupsen/logrus"
-	"github.com/u3mur4/stremio-torrent-addon/site"
 )
 
 type TorrentServer struct {
-	client            *torrent.Client
-	TorrentsDir       string
-	DownloadsDir      string
-	TorrentsCache     map[string]*torrent.Torrent
-	TorrentsFileCache *site.FileCache
-	PausedTorrents    map[string]int
-	ActiveStreams     map[string]int
-	mu                sync.Mutex
+	client         *torrent.Client
+	TorrentsDir    string
+	DownloadsDir   string
+	TorrentsCache  map[string]*torrent.Torrent
+	PausedTorrents map[string]int
+	ActiveStreams  map[string]int
+	mu             sync.Mutex
 }
 
 func newTorrentClientConfig(dataDir string, listenPort int, seed bool) *torrent.ClientConfig {
@@ -42,13 +40,12 @@ func NewTorrentServer(downloadsDir, torrentsDir string) (*TorrentServer, error) 
 	}
 
 	return &TorrentServer{
-		client:            client,
-		TorrentsDir:       torrentsDir,
-		DownloadsDir:      downloadsDir,
-		TorrentsCache:     map[string]*torrent.Torrent{},
-		TorrentsFileCache: site.NewFileCache(torrentsDir),
-		PausedTorrents:    map[string]int{},
-		ActiveStreams:     map[string]int{},
+		client:         client,
+		TorrentsDir:    torrentsDir,
+		DownloadsDir:   downloadsDir,
+		TorrentsCache:  map[string]*torrent.Torrent{},
+		PausedTorrents: map[string]int{},
+		ActiveStreams:  map[string]int{},
 	}, nil
 }
 
