@@ -9,12 +9,6 @@ type SearchRequest struct {
 	Episode     int
 }
 
-type SearchResult struct {
-	Id          string
-	FileId      string
-	Description string
-}
-
 type Torrent interface {
 	GetID() string
 	GetReleaseName() string

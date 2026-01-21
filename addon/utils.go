@@ -3,6 +3,7 @@ package addon
 import (
 	"fmt"
 	"math"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -122,4 +123,43 @@ func selectFile(tr *ts.Torrent, targetSeason int) *ts.File {
 		return best.file
 	}
 	return files[0]
+}
+
+func GetContentTypeFromExtension(filename string) string {
+	videoExts := map[string]string{
+		".mp4":  "video/mp4",
+		".mkv":  "video/x-matroska",
+		".avi":  "video/x-msvideo",
+		".mov":  "video/quicktime",
+		".wmv":  "video/x-ms-wmv",
+		".flv":  "video/x-flv",
+		".webm": "video/webm",
+		".mpeg": "video/mpeg",
+		".mpg":  "video/mpeg",
+		".ts":   "video/mp2t",
+		".m3u8": "application/vnd.apple.mpegurl",
+	}
+
+	ext := strings.ToLower(filepath.Ext(filename))
+	if mime, ok := videoExts[ext]; ok {
+		return mime
+	}
+	return "application/octet-stream"
+}
+
+func FormatBytes(b int) string {
+	if b < 1024 {
+		return fmt.Sprintf("%d B", b)
+	}
+	const unit = 1024
+	if b < unit*unit {
+		return fmt.Sprintf("%.1f KB", float64(b)/unit)
+	}
+	if b < unit*unit*unit {
+		return fmt.Sprintf("%.1f MB", float64(b)/(unit*unit))
+	}
+	if b < unit*unit*unit*unit {
+		return fmt.Sprintf("%.1f GB", float64(b)/(unit*unit*unit))
+	}
+	return fmt.Sprintf("%.1f TB", float64(b)/(unit*unit*unit*unit))
 }

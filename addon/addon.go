@@ -44,10 +44,10 @@ func New(configPath string) (*Addon, error) {
 		expirations[s.Type] = ParseExpiration(s.Expiration)
 	}
 
-	service := site.NewService(config.TorrentsDir, expirations)
-	for _, s := range config.Sites {
-		service.Register(s.Type, s.TorrentSite())
-	}
+	service := site.NewService(nil, config.TorrentsDir)
+	// for _, s := range config.Sites {
+	// 	service.Register(s.Type, s.TorrentSite())
+	// }
 
 	return &Addon{service: service, torrentServer: server, config: config}, nil
 }
@@ -107,7 +107,7 @@ func (a *Addon) Torrent(site, torrentID string, download bool) (*ts.Torrent, err
 	if tr, err := a.torrentServer.GetTorrent(key); err == nil {
 		return tr, nil
 	}
-	torrentPath, err := a.service.Torrent(site, torrentID, download)
+	torrentPath, err := a.service.Torrent(torrentID)
 	if err != nil {
 		return nil, err
 	}

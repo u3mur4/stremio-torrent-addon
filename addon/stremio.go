@@ -55,12 +55,12 @@ func (a *Addon) Manifest(siteName string) Manifest {
 }
 
 func (a *Addon) Search(site string, request site.SearchRequest) []Stream {
-	results := a.service.Search(site, request)
+	results := a.service.Search(request)
 	streams := make([]Stream, 0, len(results))
 	for _, result := range results {
 		streams = append(streams, Stream{
-			URL:           fmt.Sprintf("%s/%s/play/%s/%s", a.config.Url, site, result.Id, result.FileId),
-			Title:         result.Description,
+			URL:           fmt.Sprintf("%s/%s/play/%s/%s", a.config.Url, site, result.GetID(), result.FileId),
+			Title:         BuildDescriptionFromTorrent(result),
 			BehaviorHints: StreamBehaviorHints{NotWebReady: true},
 		})
 	}

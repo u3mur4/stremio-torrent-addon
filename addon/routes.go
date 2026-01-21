@@ -65,7 +65,7 @@ func handlePlayHead(a *Addon) gin.HandlerFunc {
 			return
 		}
 		c.Header("Content-Length", fmt.Sprintf("%d", file.Length()))
-		c.Header("Content-Type", site.GetContentTypeFromExtension(file.DisplayPath()))
+		c.Header("Content-Type", GetContentTypeFromExtension(file.DisplayPath()))
 	}
 }
 
@@ -84,7 +84,7 @@ func handlePlayGet(a *Addon) gin.HandlerFunc {
 			return
 		}
 
-		contentType := site.GetContentTypeFromExtension(file.DisplayPath())
+		contentType := GetContentTypeFromExtension(file.DisplayPath())
 		fileLength := file.Length()
 
 		var reader io.Reader

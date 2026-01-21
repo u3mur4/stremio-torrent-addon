@@ -1,8 +1,10 @@
-package site
+package addon
 
 import (
 	"strconv"
 	"strings"
+
+	"github.com/u3mur4/stremio-torrent-addon/site"
 )
 
 type DescriptionBuilder struct {
@@ -91,7 +93,7 @@ func (b *DescriptionBuilder) String() string {
 	return b.b.String()
 }
 
-func BuildDescriptionFromTorrent(torrent Torrent) string {
+func BuildDescriptionFromTorrent(torrent site.Torrent) string {
 	b := NewDescriptionBuilder()
 	b.Title(torrent.GetReleaseName()).NewLine()
 	b.Size(torrent.GetSize()).Pipe()

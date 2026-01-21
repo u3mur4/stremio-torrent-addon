@@ -1,9 +1,11 @@
-package site
+package addon
 
 import (
 	"math"
 	"sort"
 	"strings"
+
+	"github.com/u3mur4/stremio-torrent-addon/site"
 )
 
 type RankingRequest struct {
@@ -41,7 +43,7 @@ func DefaultScoringConfig(languages, resolutions []string) ScoringConfig {
 	}
 }
 
-func Rank(torrents []Torrent, languages, resolutions []string, season, episode int) []Torrent {
+func Rank(torrents []site.Torrent, languages, resolutions []string, season, episode int) []site.Torrent {
 	if len(torrents) == 0 {
 		return nil
 	}
@@ -50,7 +52,7 @@ func Rank(torrents []Torrent, languages, resolutions []string, season, episode i
 	req := RankingRequest{TargetSeason: season, TargetEpisode: episode}
 
 	type scoredItem struct {
-		item  Torrent
+		item  site.Torrent
 		score int
 	}
 
@@ -63,14 +65,14 @@ func Rank(torrents []Torrent, languages, resolutions []string, season, episode i
 		return scored[i].score > scored[j].score
 	})
 
-	result := make([]Torrent, 0, len(scored))
+	result := make([]site.Torrent, 0, len(scored))
 	for _, s := range scored {
 		result = append(result, s.item)
 	}
 	return result
 }
 
-func scoreTorrent(torrent Torrent, req RankingRequest, config ScoringConfig) int {
+func scoreTorrent(torrent site.Torrent, req RankingRequest, config ScoringConfig) int {
 	point := 0
 
 	itemLanguages := torrent.GetLanguages()

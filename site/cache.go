@@ -25,18 +25,18 @@ type MemoryCache[T any] struct {
 	Limit      int // Max number of cache entries
 }
 
-// NewMemoryCache initializes the cache with an expiration duration and a default limit of 1000
+// NewMemoryCache initializes the cache with an expiration duration and a default limit of 100
 func NewMemoryCache[T any]() *MemoryCache[T] {
 	return &MemoryCache[T]{
 		cache:      make(map[string]CacheEntry[T]),
 		order:      []string{},
 		Expiration: time.Hour,
-		Limit:      1000,
+		Limit:      100,
 	}
 }
 
-// Search function that caches results for 1 hour, now generic and with eviction if limit is reached
-func (sc *MemoryCache[T]) Search(key string, fetcher func() T) T {
+// GetOrFetch function that caches results for 1 hour, now generic and with eviction if limit is reached
+func (sc *MemoryCache[T]) GetOrFetch(key string, fetcher func() T) T {
 	sc.mu.Lock()
 	defer sc.mu.Unlock()
 
@@ -82,8 +82,8 @@ func NewFileCache(cacheDir string) *FileCache {
 	}
 }
 
-// Search function that manages disk-based caching
-func (fc *FileCache) Search(key string, expiration time.Duration, fetcher func() (io.Reader, error)) (string, error) {
+// GetOrFetch function that manages disk-based caching
+func (fc *FileCache) GetOrFetch(key string, fetcher func() (io.Reader, error)) (string, error) {
 	fc.mu.Lock()
 	defer fc.mu.Unlock()
 
@@ -93,15 +93,10 @@ func (fc *FileCache) Search(key string, expiration time.Duration, fetcher func()
 	filePath := filepath.Join(fc.cacheDir, key)
 
 	// Check if the file exists and read it if it's valid
-	fileInfo, err := os.Stat(filePath)
+	_, err := os.Stat(filePath)
 	if err == nil {
-		modTime := fileInfo.ModTime()
-
-		// If the file is still valid, open and return it
-		if time.Since(modTime) < expiration {
-			log.Debug("cache hit")
-			return filePath, nil
-		}
+		log.Debug("cache hit")
+		return filePath, nil
 	}
 
 	return fc.cacheAndReturnResult(key, fetcher)
