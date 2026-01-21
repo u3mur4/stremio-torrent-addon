@@ -1,9 +1,7 @@
 package site
 
 import (
-	"bytes"
 	"io"
-	"net/http"
 	"net/url"
 )
 
@@ -39,12 +37,11 @@ func (o *SearchOptions) SetLimit(l int) *SearchOptions       { o.Limit = l; retu
 func (o *SearchOptions) SetLangs(l ...string) *SearchOptions { o.Languages = l; return o }
 func (o *SearchOptions) SetRes(r ...string) *SearchOptions   { o.Resolutions = r; return o }
 
-func GenericSearch(site SiteParser, request SearchRequest, opts SearchOptions, searchFunc func() (io.ReadCloser, error)) []SearchResult {
+func GenericSearch(site SiteParser, request SearchRequest, opts SearchOptions, searchFunc func() (io.Reader, error)) []SearchResult {
 	body, err := searchFunc()
 	if err != nil {
 		return nil
 	}
-	defer body.Close()
 
 	details, err := site.ParseResults(body)
 	if err != nil || len(details) == 0 {
@@ -64,22 +61,4 @@ func GenericSearch(site SiteParser, request SearchRequest, opts SearchOptions, s
 		}
 	}
 	return results
-}
-
-func GenericDownload(buildRequest func(string) (*http.Request, error), client *http.Client, torrentID string) (io.Reader, error) {
-	req, err := buildRequest(torrentID)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	data, _ := io.ReadAll(resp.Body)
-	return bytes.NewReader(data), nil
 }

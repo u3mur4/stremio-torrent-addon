@@ -14,17 +14,12 @@ import (
 )
 
 type NCoreSite struct {
-	Client      *site.SiteClient
+	session     *site.Session
 	downloadKey string
 }
 
 func New(username, password string, languages, resolutions []string) site.Site {
-	siteURL, _ := url.ParseRequestURI("https://ncore.pro/")
-
-	client, err := site.NewSiteClient(siteURL, site.LoginConfig{
-		Username: username,
-		Password: password,
-		SiteURL:  siteURL,
+	login := site.LoginConfig{
 		FormFields: url.Values{
 			"nev":             {username},
 			"pass":            {password},
@@ -33,19 +28,21 @@ func New(username, password string, languages, resolutions []string) site.Site {
 			"ne_leptessen_ki": {"1"},
 		},
 		LoginPath: "login.php",
-	})
+	}
+
+	session, err := site.NewSession("https://ncore.pro/", login)
 	if err != nil {
 		return nil
 	}
 
-	return &NCoreSite{Client: client}
+	return &NCoreSite{session: session}
 }
 
 func (s *NCoreSite) Search(request site.SearchRequest) []site.SearchResult {
 	return site.GenericSearch(s, request, site.SearchOptions{
 		Languages: []string{"hun", "eng"},
 		Limit:     20,
-	}, func() (io.ReadCloser, error) {
+	}, func() (io.Reader, error) {
 		if request.ImdbID == "" {
 			return nil, nil
 		}
@@ -61,7 +58,7 @@ func (s *NCoreSite) Search(request site.SearchRequest) []site.SearchResult {
 
 		req, _ := http.NewRequest("POST", "https://ncore.pro/torrents.php", strings.NewReader(query.Encode()))
 
-		body, _, err := s.Client.Do(req)
+		body, err := s.session.Do(req)
 		if err != nil {
 			return nil, err
 		}
@@ -125,17 +122,9 @@ func (s *NCoreSite) extractDownloadKey(doc *goquery.Document) {
 }
 
 func (s *NCoreSite) Download(id string) (io.Reader, error) {
-	u := s.Client.SiteURL.JoinPath("torrents.php")
-	u.RawQuery = url.Values{
+	return s.session.Get("torrents.php", url.Values{
 		"action": {"download"},
 		"id":     {id},
 		"key":    {s.downloadKey},
-	}.Encode()
-
-	req, err := http.NewRequest(http.MethodGet, u.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return s.Client.Download(req)
+	})
 }

@@ -12,35 +12,32 @@ import (
 )
 
 type NewInsaneSite struct {
-	Client *site.SiteClient
+	session *site.Session
 }
 
 func New(username, password string, languages, resolutions []string) site.Site {
-	siteURL, _ := url.ParseRequestURI("https://newinsane.info/")
-
-	client, err := site.NewSiteClient(siteURL, site.LoginConfig{
-		Username: username,
-		Password: password,
-		SiteURL:  siteURL,
+	login := site.LoginConfig{
 		FormFields: url.Values{
 			"username":  {username},
 			"password":  {password},
 			"notsecure": {"1"},
 		},
 		LoginPath: "login.php",
-	})
+	}
+
+	session, err := site.NewSession("https://newinsane.info/", login)
 	if err != nil {
 		return nil
 	}
 
-	return &NewInsaneSite{Client: client}
+	return &NewInsaneSite{session: session}
 }
 
 func (s *NewInsaneSite) Search(request site.SearchRequest) []site.SearchResult {
 	return site.GenericSearch(s, request, site.SearchOptions{
 		Languages: []string{"hun", "eng"},
 		Limit:     20,
-	}, func() (io.ReadCloser, error) {
+	}, func() (io.Reader, error) {
 		query := url.Values{
 			"search":      {request.ImdbID},
 			"searchshort": {"imdb"},
@@ -50,7 +47,7 @@ func (s *NewInsaneSite) Search(request site.SearchRequest) []site.SearchResult {
 		}
 
 		req, _ := http.NewRequest("GET", "https://newinsane.info/browse.php?"+query.Encode(), nil)
-		body, _, err := s.Client.Do(req)
+		body, err := s.session.Do(req)
 		if err != nil {
 			return nil, err
 		}
@@ -112,10 +109,7 @@ func (s *NewInsaneSite) parseRow(row *goquery.Selection) *site.GenericDetails {
 }
 
 func (s *NewInsaneSite) Download(id string) (io.Reader, error) {
-	u := s.Client.SiteURL.JoinPath("download.php", id)
-	req, err := http.NewRequest(http.MethodGet, u.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-	return s.Client.Download(req)
+	return s.session.Get("download.php", url.Values{
+		"id": {id},
+	})
 }
