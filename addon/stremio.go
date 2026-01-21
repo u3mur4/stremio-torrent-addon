@@ -66,7 +66,7 @@ func (a *Addon) Search(site string, request site.SearchRequest) []Stream {
 		fileID := "0"
 		season, episode := result.GetSeasonAndEpisode()
 		if len(season) > 0 && len(episode) > 0 {
-			fileID = fmt.Sprintf("%s.%s", season[0], episode[0])
+			fileID = fmt.Sprintf("%d.%d", season[0], episode[0])
 		}
 		streams = append(streams, Stream{
 			URL:           fmt.Sprintf("%s/%s/play/%s/%s", a.config.Url, site, result.GetID(), fileID),
