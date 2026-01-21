@@ -15,11 +15,11 @@ import (
 var ErrLoginFailed = fmt.Errorf("login failed")
 
 type Session struct {
-	mu          sync.Mutex
-	BaseURL     *url.URL
-	loginConfig LoginConfig
-	jar         *jujucookiejar.Jar
-	client      *http.Client
+	BaseURL *url.URL
+	Config  LoginConfig
+	mu      sync.Mutex
+	jar     *jujucookiejar.Jar
+	client  *http.Client
 }
 
 type LoginConfig struct {
@@ -27,7 +27,7 @@ type LoginConfig struct {
 	FormFields url.Values
 }
 
-func NewSession(site string, loginConfig LoginConfig) (*Session, error) {
+func NewSession(site string, config LoginConfig) (*Session, error) {
 	u, err := url.Parse(site)
 	if err != nil {
 		return nil, err
@@ -44,10 +44,10 @@ func NewSession(site string, loginConfig LoginConfig) (*Session, error) {
 	}
 
 	return &Session{
-		BaseURL:     u,
-		loginConfig: loginConfig,
-		jar:         jar,
-		client:      &http.Client{Jar: jar},
+		BaseURL: u,
+		Config:  config,
+		jar:     jar,
+		client:  &http.Client{Jar: jar},
 	}, nil
 }
 
@@ -131,7 +131,7 @@ func (c *Session) isAuthenticated() bool {
 }
 
 func (c *Session) login() error {
-	req, err := c.PostForm(c.loginConfig.LoginPath, c.loginConfig.FormFields)
+	req, err := c.PostForm(c.Config.LoginPath, c.Config.FormFields)
 	if err != nil {
 		return err
 	}

@@ -5,22 +5,10 @@ import (
 	"net/url"
 )
 
-type BaseSite struct {
-	SiteURL   *url.URL
-	Languages []string
-}
-
 type SiteConfig struct {
 	SiteURL    *url.URL
 	CookieName string
 	Languages  []string
-}
-
-func NewBaseSite(cfg SiteConfig) *BaseSite {
-	return &BaseSite{
-		SiteURL:   cfg.SiteURL,
-		Languages: cfg.Languages,
-	}
 }
 
 type SiteParser interface {
