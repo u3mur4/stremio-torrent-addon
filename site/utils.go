@@ -122,3 +122,31 @@ func ParseInt(s string) int {
 	}
 	return n
 }
+
+func ParseResolution(name string) string {
+	for _, res := range []string{"2160P", "1080P", "720P", "576P", "540P", "480P"} {
+		if strings.Contains(strings.ToLower(name), strings.ToLower(res)) {
+			return res
+		}
+	}
+	return ""
+}
+
+func ParseLanguages(name string) []string {
+	result := map[string]bool{}
+	title := strings.ToLower(name)
+
+	if strings.Contains(title, ".hun") || strings.Contains(title, " hun") || strings.Contains(title, "-hun") {
+		result["hun"] = true
+	}
+	if strings.Contains(title, ".eng") || strings.Contains(title, " eng") || strings.Contains(title, "-eng") {
+		result["eng"] = true
+	}
+
+	languages := make([]string, 0, len(result))
+	for lang := range result {
+		languages = append(languages, lang)
+	}
+	return languages
+}
+
