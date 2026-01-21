@@ -2,6 +2,7 @@ package addon
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"time"
@@ -55,6 +56,10 @@ func (c *Config) ApplyDefaults() {
 	defaultResolutions := []string{"1080p"}
 	defaultExpiration := 168 * time.Hour // 1 week
 
+	if c.Url == "" {
+		logrus.Fatal("URL is not set")
+	}
+
 	if c.CacheDir == "" {
 		userCacheDir, err := os.UserCacheDir()
 		if err != nil {
@@ -65,6 +70,18 @@ func (c *Config) ApplyDefaults() {
 	err := ensureDirExists(c.CacheDir)
 	if err != nil {
 		logrus.Fatal("Failed to create cache directory: %v", err)
+	}
+
+	if c.TorrentsDir == "" {
+		c.TorrentsDir = filepath.Join(c.CacheDir, "torrents")
+	}
+	err = ensureDirExists(c.TorrentsDir)
+	if err != nil {
+		logrus.Fatal("Failed to create torrents directory: %v", err)
+	}
+
+	if c.DownloadDir == "" {
+		log.Fatal("Download directory is not set")
 	}
 
 	for i := range c.Sites {

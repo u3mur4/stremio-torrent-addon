@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"sync"
 
 	"github.com/anacrolix/torrent"
@@ -19,10 +20,10 @@ type TorrentServer struct {
 	mu             sync.Mutex
 }
 
-func newTorrentClientConfig(dataDir string, listenPort int, seed bool) *torrent.ClientConfig {
+func newTorrentClientConfig(cacheDir string, listenPort int, seed bool) *torrent.ClientConfig {
 	config := torrent.NewDefaultClientConfig()
 	config.Seed = seed
-	config.DataDir = dataDir
+	config.DataDir = filepath.Join(cacheDir, "state")
 	config.ListenPort = listenPort
 	config.NoDHT = true
 	config.DisableWebseeds = true
@@ -30,18 +31,18 @@ func newTorrentClientConfig(dataDir string, listenPort int, seed bool) *torrent.
 	return config
 }
 
-func NewTorrentServer(downloadsDir, torrentsDir string) (*TorrentServer, error) {
+func NewTorrentServer(downloadsDir, torrentsDir, cacheDir string) (*TorrentServer, error) {
 	err := ensureDirExists(downloadsDir)
 	if err != nil {
 		return nil, err
 	}
 
-	client, err := torrent.NewClient(newTorrentClientConfig(downloadsDir, 42069, true))
+	client, err := torrent.NewClient(newTorrentClientConfig(cacheDir, 42069, true))
 	if err != nil {
 		return nil, err
 	}
 
-	store, err := LoadFileStore(torrentsDir)
+	store, err := LoadFileStore(filepath.Join(cacheDir, "active"))
 	if err != nil {
 		return nil, err
 	}
