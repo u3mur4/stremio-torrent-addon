@@ -2,7 +2,9 @@ package addon
 
 import (
 	"fmt"
+	"io"
 	"net/url"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -10,10 +12,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 	"github.com/u3mur4/stremio-torrent-addon/site"
+	"github.com/u3mur4/stremio-torrent-addon/site/ncore"
 )
 
 type Addon struct {
-	service       *site.Service
+	site          site.Site
 	torrentServer *TorrentServer
 	config        *Config
 }
@@ -44,12 +47,17 @@ func New(configPath string) (*Addon, error) {
 		expirations[s.Type] = ParseExpiration(s.Expiration)
 	}
 
-	service := site.NewService(nil, config.TorrentsDir)
-	// for _, s := range config.Sites {
-	// 	service.Register(s.Type, s.TorrentSite())
-	// }
+	ncoreConfig := config.Sites[1]
+	if ncoreConfig.Type != "ncore" {
+		panic("ncore site not found")
+	}
+	ncoreSite, err := site.NewCachedSite(ncore.New(ncoreConfig.Username, ncoreConfig.Password), "ncore")
+	if err != nil {
+		logrus.Fatalf("Failed to create ncore site: %v", err)
+		return nil, err
+	}
 
-	return &Addon{service: service, torrentServer: server, config: config}, nil
+	return &Addon{site: ncoreSite, torrentServer: server, config: config}, nil
 }
 
 func (a *Addon) Run() error {
@@ -107,9 +115,20 @@ func (a *Addon) Torrent(site, torrentID string, download bool) (*ts.Torrent, err
 	if tr, err := a.torrentServer.GetTorrent(key); err == nil {
 		return tr, nil
 	}
-	torrentPath, err := a.service.Torrent(torrentID)
+
+	// TODO: hack to build binary
+	torrentReader, err := a.site.Download(torrentID)
 	if err != nil {
 		return nil, err
 	}
+
+	torrentBytes, err := io.ReadAll(torrentReader)
+	if err != nil {
+		return nil, err
+	}
+
+	torrentPath := "/tmp/" + torrentID + ".torrent"
+	os.WriteFile(torrentPath, torrentBytes, 0644)
+
 	return a.torrentServer.AddTorrent(key, torrentPath, download)
 }

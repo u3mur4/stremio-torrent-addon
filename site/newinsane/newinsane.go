@@ -13,7 +13,7 @@ type NewInsaneSite struct {
 	session *site.Session
 }
 
-func New(username, password string, languages, resolutions []string) site.Site {
+func New(username, password string) site.Site {
 	login := site.LoginConfig{
 		FormFields: url.Values{
 			"username":  {username},

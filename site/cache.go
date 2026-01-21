@@ -76,10 +76,15 @@ type FileCache struct {
 	mu       sync.Mutex
 }
 
-func NewFileCache(cacheDir string) *FileCache {
+func NewFileCache(cacheDir string) (*FileCache, error) {
+	err := os.MkdirAll(cacheDir, 0755)
+	if err != nil {
+		return nil, err
+	}
+
 	return &FileCache{
 		cacheDir: cacheDir,
-	}
+	}, nil
 }
 
 // GetOrFetch function that manages disk-based caching

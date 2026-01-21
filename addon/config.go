@@ -3,9 +3,6 @@ package addon
 import (
 	"os"
 
-	"github.com/u3mur4/stremio-torrent-addon/site"
-	"github.com/u3mur4/stremio-torrent-addon/site/ncore"
-	"github.com/u3mur4/stremio-torrent-addon/site/newinsane"
 	"gopkg.in/yaml.v3"
 )
 
@@ -16,17 +13,6 @@ type SiteConfig struct {
 	Languages   []string `yaml:"languages"`
 	Resolutions []string `yaml:"resolutions"`
 	Expiration  string   `yaml:"expiration"`
-}
-
-func (s *SiteConfig) TorrentSite() site.Site {
-	if s.Type == "newinsane" {
-		return newinsane.New(s.Username, s.Password, s.Languages, s.Resolutions)
-	}
-	if s.Type == "ncore" {
-		return ncore.New(s.Username, s.Password, s.Languages, s.Resolutions)
-	}
-
-	panic("unknown site type")
 }
 
 type Config struct {

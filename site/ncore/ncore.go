@@ -16,7 +16,7 @@ type NCoreSite struct {
 	downloadKey string
 }
 
-func New(username, password string, languages, resolutions []string) site.Site {
+func New(username, password string) site.Site {
 	login := site.LoginConfig{
 		FormFields: url.Values{
 			"nev":             {username},

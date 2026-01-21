@@ -3,6 +3,8 @@ package site
 import (
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 )
 
 type cachedSite struct {
@@ -11,12 +13,24 @@ type cachedSite struct {
 	torrentCache *FileCache
 }
 
-func NewCachedSite(site Site, torrentsDir string) Site {
+func NewCachedSite(site Site, name string) (Site, error) {
+	userCacheDir, err := os.UserCacheDir()
+	if err != nil {
+		return nil, err
+	}
+
+	torrentsDir := filepath.Join(userCacheDir, "stremio-torrent-addon", "torrents", name)
+
+	fileCache, err := NewFileCache(torrentsDir)
+	if err != nil {
+		return nil, err
+	}
+
 	return &cachedSite{
 		site:         site,
 		searchCache:  NewMemoryCache[[]TorrentInfo](),
-		torrentCache: NewFileCache(torrentsDir),
-	}
+		torrentCache: fileCache,
+	}, nil
 }
 
 func (s *cachedSite) key(request SearchRequest) string {
