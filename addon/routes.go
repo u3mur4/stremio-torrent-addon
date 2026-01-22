@@ -38,20 +38,30 @@ func handleManifest(a *Addon) gin.HandlerFunc {
 	}
 }
 
+func parseStreamID(id string) (imdbID string, season, episode int) {
+	id = strings.TrimSuffix(id, ".json")
+	parts := strings.SplitN(id, ":", 3)
+
+	if len(parts) > 1 {
+		season, _ = strconv.Atoi(parts[1])
+	}
+	if len(parts) > 2 {
+		episode, _ = strconv.Atoi(parts[2])
+	}
+
+	return parts[0], season, episode
+}
+
 func handleStream(a *Addon) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		siteName := c.Param("site")
-		req := site.SearchRequest{ContentType: c.Param("type")}
-		id := strings.ReplaceAll(c.Param("id"), ".json", "")
-		split := strings.Split(id, ":")
-		req.ImdbID = split[0]
-		if len(split) > 1 {
-			req.Season, _ = strconv.Atoi(split[1])
+		imdbID, season, episode := parseStreamID(c.Param("id"))
+		req := site.SearchRequest{
+			ImdbID:      imdbID,
+			ContentType: c.Param("type"),
+			Season:      season,
+			Episode:     episode,
 		}
-		if len(split) > 2 {
-			req.Episode, _ = strconv.Atoi(split[2])
-		}
-		c.JSON(200, gin.H{"streams": a.Search(siteName, req)})
+		c.JSON(200, gin.H{"streams": a.Search(c.Param("site"), req)})
 	}
 }
 
