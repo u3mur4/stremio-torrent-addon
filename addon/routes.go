@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"path"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -133,52 +132,16 @@ func handleTorrents(a *Addon) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		torrents := a.torrentServer.AllTorrents()
 
-		infos := make([]torrentRow, 0, len(torrents))
-		for key, tr := range torrents {
-			info := torrentRow{Name: tr.Name()}
-
-			if tr.Info() != nil {
-				info.Size = formatBytes(tr.Length())
-				completed := tr.BytesCompleted()
-				info.Progress = fmt.Sprintf("%.1f%%", float64(completed)/float64(tr.Length())*100)
-			} else {
-				info.Size = "N/A"
-				info.Progress = "0%"
+		siteExpiration := make(map[string]time.Duration)
+		for _, siteConfig := range a.config.Sites {
+			expiration := siteConfig.Expiration
+			if expiration == 0 {
+				expiration = 7 * 24 * time.Hour
 			}
-
-			if tr.Complete().Bool() {
-				info.State = "Complete"
-			} else {
-				info.State = "Downloading"
-			}
-
-			stats := tr.Stats()
-			info.DownSpeed = formatBytes(stats.BytesReadData.Int64())
-			info.UpSpeed = formatBytes(stats.BytesWrittenData.Int64())
-
-			parts := strings.Split(key, "_")
-			if len(parts) > 0 && tr.Info() != nil {
-				siteConfig, err := a.config.GetSiteConfig(parts[0])
-				if err != nil {
-					logrus.Warnf("Failed to get site config for %s: %v", parts[0], err)
-					continue
-				}
-				expiration := siteConfig.Expiration
-				if expiration == 0 {
-					expiration = 7 * 24 * time.Hour
-				}
-				if fileInfo, err := os.Stat(filepath.Join(a.config.TorrentsDir, key)); err == nil {
-					remaining := fileInfo.ModTime().Add(expiration).Sub(time.Now())
-					if remaining > 0 {
-						info.TimeUntilDeletion = formatDuration(remaining)
-					} else {
-						info.TimeUntilDeletion = "Expired"
-					}
-				}
-			}
-
-			infos = append(infos, info)
+			siteExpiration[siteConfig.Type] = expiration
 		}
+
+		infos := createTorrentsView(torrents, siteExpiration, a.config.TorrentsDir)
 
 		c.Header("Content-Type", "text/html; charset=utf-8")
 		c.String(200, renderTorrentsHTML(infos))

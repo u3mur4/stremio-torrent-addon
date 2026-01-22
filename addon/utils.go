@@ -13,16 +13,6 @@ import (
 	ts "github.com/anacrolix/torrent"
 )
 
-type torrentRow struct {
-	Name              string
-	Size              string
-	Progress          string
-	State             string
-	DownSpeed         string
-	UpSpeed           string
-	TimeUntilDeletion string
-}
-
 func formatBytes(bytes int64) string {
 	const unit = 1024
 	if bytes < unit {
