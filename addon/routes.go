@@ -94,6 +94,18 @@ func handlePlayHead(a *Addon) gin.HandlerFunc {
 	}
 }
 
+func getReader(file *ts.File, downloadDir string) io.Reader {
+	localFilePath := path.Join(downloadDir, file.Path())
+	if info, err := os.Stat(localFilePath); err == nil && info.Size() == file.Length() {
+		logrus.WithField("local_path", localFilePath).Info("Streaming from local file")
+		if f, err := os.Open(localFilePath); err == nil {
+			return f
+		}
+	}
+	logrus.Info("Streaming from torrent client")
+	return file.NewReader()
+}
+
 func handlePlayGet(a *Addon) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		file, err := a.getTorrentFile(c.Param("site"), c.Param("torrent_id"), c.Param("file_id"), true)
@@ -105,19 +117,7 @@ func handlePlayGet(a *Addon) gin.HandlerFunc {
 		contentType := GetContentTypeFromExtension(file.DisplayPath())
 		fileLength := file.Length()
 
-		var reader io.Reader
-		localFilePath := path.Join(a.config.DownloadDir, file.Path())
-		if info, err := os.Stat(localFilePath); err == nil && info.Size() == fileLength {
-			logrus.WithField("local_path", localFilePath).Info("Streaming from local file")
-			if f, err := os.Open(localFilePath); err == nil {
-				defer f.Close()
-				reader = f
-			}
-		}
-		if reader == nil {
-			logrus.Info("Streaming from torrent client")
-			reader = file.NewReader()
-		}
+		reader := getReader(file, a.config.DownloadDir)
 
 		torrentKey := fmt.Sprintf("%s_%s", c.Param("site"), c.Param("torrent_id"))
 		a.torrentServer.Prioritize(torrentKey)
