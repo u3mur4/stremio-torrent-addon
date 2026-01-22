@@ -141,7 +141,7 @@ func handleTorrents(a *Addon) gin.HandlerFunc {
 			siteExpiration[siteConfig.Type] = expiration
 		}
 
-		infos := createTorrentsView(torrents, siteExpiration, a.config.TorrentsDir)
+		infos := createTorrentsView(torrents, siteExpiration, a.config.DownloadDir)
 
 		c.Header("Content-Type", "text/html; charset=utf-8")
 		c.String(200, renderTorrentsHTML(infos))
