@@ -13,19 +13,6 @@ import (
 	ts "github.com/anacrolix/torrent"
 )
 
-func formatBytes(bytes int64) string {
-	const unit = 1024
-	if bytes < unit {
-		return fmt.Sprintf("%d B", bytes)
-	}
-	div, exp := int64(unit), 0
-	for n := bytes / unit; n >= unit; n /= unit {
-		div *= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f %cB", float64(bytes)/float64(div), "KMGTPE"[exp])
-}
-
 func formatDuration(d time.Duration) string {
 	if d < 0 {
 		return "Expired"
@@ -138,7 +125,7 @@ func GetContentTypeFromExtension(filename string) string {
 	return "application/octet-stream"
 }
 
-func FormatBytes(b int) string {
+func formatBytes(b int64) string {
 	if b < 1024 {
 		return fmt.Sprintf("%d B", b)
 	}

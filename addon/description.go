@@ -34,9 +34,9 @@ func (b *DescriptionBuilder) Res(resolution string) *DescriptionBuilder {
 	return b
 }
 
-func (b *DescriptionBuilder) Size(size int) *DescriptionBuilder {
+func (b *DescriptionBuilder) Size(size int64) *DescriptionBuilder {
 	b.b.WriteString("💾 ")
-	b.b.WriteString(FormatBytes(size))
+	b.b.WriteString(formatBytes(size))
 	b.written = true
 	return b
 }
@@ -96,7 +96,7 @@ func (b *DescriptionBuilder) String() string {
 func BuildDescriptionFromTorrent(torrent site.TorrentInfo) string {
 	b := NewDescriptionBuilder()
 	b.Title(torrent.GetReleaseName()).NewLine()
-	b.Size(torrent.GetSize()).Pipe()
+	b.Size(int64(torrent.GetSize())).Pipe()
 	b.Res(torrent.GetResolution()).Pipe()
 	b.Languages(torrent.GetLanguages()).Pipe()
 	b.SeedersLeechers(torrent.GetSeeders(), torrent.GetLeechers())
