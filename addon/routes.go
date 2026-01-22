@@ -1,6 +1,7 @@
 package addon
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	ts "github.com/anacrolix/torrent"
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 	"github.com/u3mur4/stremio-torrent-addon/site"
@@ -65,18 +67,26 @@ func handleStream(a *Addon) gin.HandlerFunc {
 	}
 }
 
+func (a *Addon) getTorrentFile(site, torrentID, fileID string, download bool) (*ts.File, error) {
+	tr, err := a.Torrent(site, torrentID, download)
+	if err != nil {
+		return nil, fmt.Errorf("failed to retrieve torrent: %w", err)
+	}
+
+	targetSeason, _ := strconv.Atoi(fileID)
+	file := selectFile(tr, targetSeason)
+	if file == nil {
+		return nil, errors.New("file not found in torrent")
+	}
+
+	return file, nil
+}
+
 func handlePlayHead(a *Addon) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		tr, err := a.Torrent(c.Param("site"), c.Param("torrent_id"), false)
-		if err != nil || c.Param("file_id") == "" {
-			c.JSON(500, gin.H{"error": "Failed to retrieve torrent"})
-			return
-		}
-
-		targetSeason, _ := strconv.Atoi(c.Param("file_id"))
-		file := selectFile(tr, targetSeason)
-		if file == nil {
-			c.JSON(404, gin.H{"error": "File not found in torrent"})
+		file, err := a.getTorrentFile(c.Param("site"), c.Param("torrent_id"), c.Param("file_id"), false)
+		if err != nil {
+			c.JSON(500, gin.H{"error": err.Error()})
 			return
 		}
 		c.Header("Content-Length", fmt.Sprintf("%d", file.Length()))
@@ -86,16 +96,9 @@ func handlePlayHead(a *Addon) gin.HandlerFunc {
 
 func handlePlayGet(a *Addon) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		tr, err := a.Torrent(c.Param("site"), c.Param("torrent_id"), true)
+		file, err := a.getTorrentFile(c.Param("site"), c.Param("torrent_id"), c.Param("file_id"), true)
 		if err != nil {
-			c.JSON(500, gin.H{"error": "Failed to retrieve torrent"})
-			return
-		}
-
-		targetSeason, _ := strconv.Atoi(c.Param("file_id"))
-		file := selectFile(tr, targetSeason)
-		if file == nil {
-			c.JSON(404, gin.H{"error": "File not found in torrent"})
+			c.JSON(500, gin.H{"error": err.Error()})
 			return
 		}
 
