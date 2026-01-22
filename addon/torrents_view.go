@@ -16,8 +16,7 @@ type torrentRow struct {
 	Size              string
 	Progress          string
 	State             string
-	DownSpeed         string
-	UpSpeed           string
+	Uploaded          string
 	TimeUntilDeletion string
 }
 
@@ -42,8 +41,7 @@ func buildTorrentRow(key string, tr *ts.Torrent, siteExpiration map[string]time.
 	state := formatState(tr)
 
 	stats := tr.Stats()
-	downSpeed := formatBytes(stats.BytesReadData.Int64())
-	upSpeed := formatBytes(stats.BytesWrittenData.Int64())
+	uploaded := formatBytes(stats.BytesWrittenData.Int64())
 
 	timeUntilDeletion := formatTimeUntilDeletion(tr, siteExpiration[key], downloadDir)
 
@@ -52,8 +50,7 @@ func buildTorrentRow(key string, tr *ts.Torrent, siteExpiration map[string]time.
 		Size:              size,
 		Progress:          progress,
 		State:             state,
-		DownSpeed:         downSpeed,
-		UpSpeed:           upSpeed,
+		Uploaded:          uploaded,
 		TimeUntilDeletion: timeUntilDeletion,
 	}
 }
@@ -65,6 +62,9 @@ func formatProgress(tr *ts.Torrent) string {
 
 func formatState(tr *ts.Torrent) string {
 	if tr.Complete().Bool() {
+		if tr.Seeding() {
+			return "Seeding"
+		}
 		return "Complete"
 	}
 	return "Downloading"
@@ -104,12 +104,12 @@ var torrentsTemplate = `<!DOCTYPE html>
 	<table>
 		<tr>
 			<th>Name</th><th>Size</th><th>Progress</th><th>State</th>
-			<th>Downloaded</th><th>Uploaded</th><th>Time Until Deletion</th>
+			<th>Uploaded</th><th>Time Until Deletion</th>
 		</tr>
 		{{range .}}
 		<tr>
 			<td>{{.Name}}</td><td>{{.Size}}</td><td>{{.Progress}}</td><td>{{.State}}</td>
-			<td>{{.DownSpeed}}</td><td>{{.UpSpeed}}</td><td>{{.TimeUntilDeletion}}</td>
+			<td>{{.Uploaded}}</td><td>{{.TimeUntilDeletion}}</td>
 		</tr>
 		{{end}}
 	</table>
