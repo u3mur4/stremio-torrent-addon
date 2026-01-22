@@ -60,6 +60,19 @@ func (a *Addon) Manifest(siteName string) (*Manifest, error) {
 
 func (a *Addon) Search(site string, request site.SearchRequest) []Stream {
 	results := a.sites[site].Search(request)
+
+	siteConfig, err := a.config.GetSiteConfig(site)
+	if err != nil {
+		return nil
+	}
+
+	results = Rank(results, RankingRequest{
+		TargetSeason: request.Season,
+		TargetEpisode: request.Episode,
+		PreferredLanguages: siteConfig.Languages,
+		PreferredResolutions: siteConfig.Resolutions,
+	})
+
 	streams := make([]Stream, 0, len(results))
 	for _, result := range results {
 		// TODO: hack to build binary
