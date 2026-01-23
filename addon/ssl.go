@@ -36,7 +36,6 @@ type SSLManager struct {
 	certValidityDays int
 	renewalInterval  time.Duration
 	certEmail        string
-	dnsUpdateDelay   time.Duration
 }
 
 func NewSSLManager(sslCfg *SSLConfig, cacheDir string) *SSLManager {
@@ -51,7 +50,6 @@ func NewSSLManager(sslCfg *SSLConfig, cacheDir string) *SSLManager {
 		certValidityDays: sslCfg.CertValidityDays,
 		renewalInterval:  sslCfg.RenewalInterval,
 		certEmail:        sslCfg.CertEmail,
-		dnsUpdateDelay:   sslCfg.DnsUpdateDelay,
 	}
 }
 
@@ -137,7 +135,6 @@ func (sm *SSLManager) UpdateDNS(localIP string) error {
 	if err := sm.updateDNS(localIP); err != nil {
 		return err
 	}
-	time.Sleep(sm.dnsUpdateDelay)
 	return sm.cacheDNSIP(localIP)
 }
 

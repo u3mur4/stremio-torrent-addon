@@ -29,7 +29,6 @@ type SSLConfig struct {
 	CertValidityDays int           `yaml:"cert_validity_days"`
 	RenewalInterval  time.Duration `yaml:"renewal_interval"`
 	CertEmail        string        `yaml:"cert_email"`
-	DnsUpdateDelay   time.Duration `yaml:"dns_update_delay"`
 }
 
 func (sc *SSLConfig) ApplyDefaults() {
@@ -45,9 +44,6 @@ func (sc *SSLConfig) ApplyDefaults() {
 		} else {
 			sc.CertEmail = "admin@example.com" // fallback
 		}
-	}
-	if sc.DnsUpdateDelay == 0 {
-		sc.DnsUpdateDelay = 15 * time.Second
 	}
 }
 
