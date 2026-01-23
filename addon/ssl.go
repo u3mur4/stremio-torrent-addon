@@ -2,6 +2,7 @@ package addon
 
 import (
 	"bytes"
+	"context"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -13,6 +14,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,50 +28,48 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-type MyUser struct {
-	Email        string
-	Registration *registration.Resource
-	key          crypto.PrivateKey
+type SSLManager struct {
+	domain           string
+	token            string
+	cacheDir         string
+	certDir          string
+	certValidityDays int
+	renewalInterval  time.Duration
+	certEmail        string
+	dnsUpdateDelay   time.Duration
 }
 
-func (u *MyUser) GetEmail() string {
-	return u.Email
-}
-func (u *MyUser) GetRegistration() *registration.Resource {
-	return u.Registration
-}
-func (u *MyUser) GetPrivateKey() crypto.PrivateKey {
-	return u.key
-}
-
-func GetLocalIP() (string, error) {
-	addrs, err := net.InterfaceAddrs()
-	if err != nil {
-		return "", err
+func NewSSLManager(sslCfg *SSLConfig, cacheDir string) *SSLManager {
+	u, _ := url.Parse(sslCfg.Url)
+	domain := u.Hostname()
+	certDir := filepath.Join(cacheDir, "certs")
+	return &SSLManager{
+		domain:           domain,
+		token:            sslCfg.DesecToken,
+		cacheDir:         cacheDir,
+		certDir:          certDir,
+		certValidityDays: sslCfg.CertValidityDays,
+		renewalInterval:  sslCfg.RenewalInterval,
+		certEmail:        sslCfg.CertEmail,
+		dnsUpdateDelay:   sslCfg.DnsUpdateDelay,
 	}
-	for _, address := range addrs {
-		// check the address type and if it is not a loopback the display it
-		if ipnet, ok := address.(*net.IPNet); ok && !ipnet.IP.IsLoopback() {
-			if ipnet.IP.To4() != nil {
-				// Often people want the first non-loopback IPv4 address
-				// This might need refinement if there are multiple interfaces
-				return ipnet.IP.String(), nil
-			}
-		}
-	}
-	return "", fmt.Errorf("no local IP address found")
 }
 
-func UpdateDNS(domain, token, ip string) error {
-	logrus.Infof("Updating deSEC DNS record for %s to %s", domain, ip)
+func (sm *SSLManager) NeedsDNSUpdate(localIP string) bool {
+	cachedIP := sm.readDNSIP()
+	return localIP != cachedIP
+}
+
+func (sm *SSLManager) updateDNS(ip string) error {
+	logrus.Infof("Updating deSEC DNS record for %s to %s", sm.domain, ip)
 
 	// We assume domain is something like stremio.morix.dedyn.io
 	// deSEC API needs domain and subname.
 	// For dedyn.io, usually the domain is the whole thing or morix.dedyn.io
 	// Let's try to detect the domain part.
-	parts := strings.Split(domain, ".")
+	parts := strings.Split(sm.domain, ".")
 	if len(parts) < 3 {
-		return fmt.Errorf("invalid domain format: %s", domain)
+		return fmt.Errorf("invalid domain format: %s", sm.domain)
 	}
 
 	// Assuming dedyn.io or similar 2-level TLD
@@ -77,7 +77,7 @@ func UpdateDNS(domain, token, ip string) error {
 	// If it's y.dedyn.io, domain is y.dedyn.io, subname is @
 
 	var apex, subname string
-	if strings.HasSuffix(domain, ".dedyn.io") {
+	if strings.HasSuffix(sm.domain, ".dedyn.io") {
 		// e.g. stremio.morix.dedyn.io
 		// morix.dedyn.io is the domain registered in deSEC
 		// stremio is the subname
@@ -114,7 +114,7 @@ func UpdateDNS(domain, token, ip string) error {
 		return err
 	}
 
-	req.Header.Set("Authorization", "Token "+token)
+	req.Header.Set("Authorization", "Token "+sm.token)
 	req.Header.Set("Content-Type", "application/json")
 
 	client := &http.Client{Timeout: 10 * time.Second}
@@ -129,15 +129,60 @@ func UpdateDNS(domain, token, ip string) error {
 		return fmt.Errorf("deSEC API returned status %d: %s", resp.StatusCode, string(body))
 	}
 
-	logrus.Infof("Successfully updated deSEC record for %s", domain)
+	logrus.Infof("Successfully updated deSEC record for %s", sm.domain)
 	return nil
 }
 
-func ObtainCert(domain, token string) (*certificate.Resource, error) {
-	logrus.Infof("Obtaining certificate for %s", domain)
+func (sm *SSLManager) UpdateDNS(localIP string) error {
+	if err := sm.updateDNS(localIP); err != nil {
+		return err
+	}
+	time.Sleep(sm.dnsUpdateDelay)
+	return sm.cacheDNSIP(localIP)
+}
+
+func (sm *SSLManager) CertPaths() (certPath, keyPath string) {
+	return filepath.Join(sm.certDir, "cert.crt"), filepath.Join(sm.certDir, "cert.key")
+}
+
+func (sm *SSLManager) certExistsAndValid() bool {
+	certPath, _ := sm.CertPaths()
+	content, err := os.ReadFile(certPath)
+	if err != nil {
+		return false
+	}
+
+	block, _ := pem.Decode(content)
+	if block == nil {
+		logrus.Errorf("failed to decode PEM block in %s", certPath)
+		return false
+	}
+
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		logrus.Errorf("failed to parse certificate in %s: %v", certPath, err)
+		return false
+	}
+
+	// Check if it expires in less than xDays
+	expiryLimit := time.Now().AddDate(0, 0, sm.certValidityDays)
+	if cert.NotAfter.Before(expiryLimit) {
+		logrus.Warnf("Certificate %s expires soon: %v (limit: %d days)", certPath, cert.NotAfter, sm.certValidityDays)
+		return false
+	}
+
+	return true
+}
+
+func (sm *SSLManager) NeedsCert() bool {
+	return !sm.certExistsAndValid()
+}
+
+func (sm *SSLManager) obtainCert() (*certificate.Resource, error) {
+	logrus.Infof("Obtaining certificate for %s", sm.domain)
 
 	// Set environment variables for lego's desec provider
-	os.Setenv("DESEC_TOKEN", token)
+	os.Setenv("DESEC_TOKEN", sm.token)
 	os.Setenv("DESEC_TTL", "3600")
 	os.Setenv("DESEC_PROPAGATION_TIMEOUT", "300")
 	os.Setenv("DESEC_POLLING_INTERVAL", "15")
@@ -149,7 +194,7 @@ func ObtainCert(domain, token string) (*certificate.Resource, error) {
 	}
 
 	myUser := MyUser{
-		Email: "admin@" + domain, // Dummy email
+		Email: sm.certEmail,
 		key:   privateKey,
 	}
 
@@ -169,7 +214,7 @@ func ObtainCert(domain, token string) (*certificate.Resource, error) {
 
 	// Set up deSEC provider
 	desecConfig := desec.NewDefaultConfig()
-	desecConfig.Token = token
+	desecConfig.Token = sm.token
 	desecConfig.PropagationTimeout = 5 * time.Minute
 	desecConfig.PollingInterval = 10 * time.Second
 
@@ -191,7 +236,7 @@ func ObtainCert(domain, token string) (*certificate.Resource, error) {
 	myUser.Registration = reg
 
 	request := certificate.ObtainRequest{
-		Domains: []string{domain},
+		Domains: []string{sm.domain},
 		Bundle:  true,
 	}
 	certificates, err := client.Certificate.Obtain(request)
@@ -202,7 +247,8 @@ func ObtainCert(domain, token string) (*certificate.Resource, error) {
 	return certificates, nil
 }
 
-func SaveCerts(certPath, keyPath string, certs *certificate.Resource) error {
+func (sm *SSLManager) saveCerts(certs *certificate.Resource) error {
+	certPath, keyPath := sm.CertPaths()
 	err := os.MkdirAll(filepath.Dir(certPath), 0755)
 	if err != nil {
 		return err
@@ -216,65 +262,67 @@ func SaveCerts(certPath, keyPath string, certs *certificate.Resource) error {
 	return os.WriteFile(keyPath, certs.PrivateKey, 0600)
 }
 
-func CertExistsAndValid(certPath string, xDays int) bool {
-	content, err := os.ReadFile(certPath)
+func (sm *SSLManager) ObtainCert() error {
+	certs, err := sm.obtainCert()
 	if err != nil {
-		return false
+		return err
 	}
-
-	block, _ := pem.Decode(content)
-	if block == nil {
-		logrus.Errorf("failed to decode PEM block in %s", certPath)
-		return false
-	}
-
-	cert, err := x509.ParseCertificate(block.Bytes)
-	if err != nil {
-		logrus.Errorf("failed to parse certificate in %s: %v", certPath, err)
-		return false
-	}
-
-	// Check if it expires in less than xDays
-	expiryLimit := time.Now().AddDate(0, 0, xDays)
-	if cert.NotAfter.Before(expiryLimit) {
-		logrus.Warnf("Certificate %s expires soon: %v (limit: %d days)", certPath, cert.NotAfter, xDays)
-		return false
-	}
-
-	return true
+	return sm.saveCerts(certs)
 }
 
-func RenewalLoop(certPath, keyPath, domain, token string) {
-	logrus.Infof("Starting certificate renewal loop for %s", domain)
-	ticker := time.NewTicker(24 * time.Hour)
+func (sm *SSLManager) StartRenewalLoop(ctx context.Context) {
+	ticker := time.NewTicker(sm.renewalInterval)
 	defer ticker.Stop()
-
 	for {
-		// Wait for next tick
-		<-ticker.C
-
-		logrus.Debugf("Checking certificate renewal for %s", domain)
-		// We renew if it expires in less than 30 days
-		if !CertExistsAndValid(certPath, 30) {
-			logrus.Infof("Renewing certificate for %s...", domain)
-			certs, err := ObtainCert(domain, token)
-			if err != nil {
-				logrus.Errorf("Failed to renew certificate for %s: %v", domain, err)
-				continue
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if sm.NeedsCert() {
+				if err := sm.ObtainCert(); err != nil {
+					logrus.Errorf("Certificate renewal failed for %s: %v", sm.domain, err)
+				}
 			}
-
-			err = SaveCerts(certPath, keyPath, certs)
-			if err != nil {
-				logrus.Errorf("Failed to save renewed certificates for %s: %v", domain, err)
-				continue
-			}
-			logrus.Infof("Successfully renewed certificate for %s", domain)
 		}
 	}
 }
 
-func readDNSIP(cacheDir string) string {
-	path := filepath.Join(cacheDir, "last_dns_ip")
+type MyUser struct {
+	Email        string
+	Registration *registration.Resource
+	key          crypto.PrivateKey
+}
+
+func (u *MyUser) GetEmail() string {
+	return u.Email
+}
+func (u *MyUser) GetRegistration() *registration.Resource {
+	return u.Registration
+}
+func (u *MyUser) GetPrivateKey() crypto.PrivateKey {
+	return u.key
+}
+
+func GetLocalIP() (string, error) {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return "", err
+	}
+	for _, address := range addrs {
+		// check the address type and if it is not a loopback the display it
+		if ipnet, ok := address.(*net.IPNet); ok && !ipnet.IP.IsLoopback() {
+			if ipnet.IP.To4() != nil {
+				// Often people want the first non-loopback IPv4 address
+				// This might need refinement if there are multiple interfaces
+				return ipnet.IP.String(), nil
+			}
+		}
+	}
+	return "", fmt.Errorf("no local IP address found")
+}
+
+func (sm *SSLManager) readDNSIP() string {
+	path := filepath.Join(sm.cacheDir, "last_dns_ip")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return ""
@@ -282,7 +330,7 @@ func readDNSIP(cacheDir string) string {
 	return string(data)
 }
 
-func cacheDNSIP(cacheDir, ip string) error {
-	path := filepath.Join(cacheDir, "last_dns_ip")
+func (sm *SSLManager) cacheDNSIP(ip string) error {
+	path := filepath.Join(sm.cacheDir, "last_dns_ip")
 	return os.WriteFile(path, []byte(ip), 0644)
 }

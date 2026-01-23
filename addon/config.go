@@ -2,6 +2,7 @@ package addon
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"time"
@@ -22,6 +23,34 @@ type SiteConfig struct {
 	Expiration  time.Duration `yaml:"expiration,omitempty"`
 }
 
+type SSLConfig struct {
+	Url              string        `yaml:"url"`
+	DesecToken       string        `yaml:"desec_token"`
+	CertValidityDays int           `yaml:"cert_validity_days"`
+	RenewalInterval  time.Duration `yaml:"renewal_interval"`
+	CertEmail        string        `yaml:"cert_email"`
+	DnsUpdateDelay   time.Duration `yaml:"dns_update_delay"`
+}
+
+func (sc *SSLConfig) ApplyDefaults() {
+	if sc.CertValidityDays == 0 {
+		sc.CertValidityDays = 30
+	}
+	if sc.RenewalInterval == 0 {
+		sc.RenewalInterval = 24 * time.Hour
+	}
+	if sc.CertEmail == "" {
+		if u, err := url.Parse(sc.Url); err == nil {
+			sc.CertEmail = "admin@" + u.Hostname()
+		} else {
+			sc.CertEmail = "admin@example.com" // fallback
+		}
+	}
+	if sc.DnsUpdateDelay == 0 {
+		sc.DnsUpdateDelay = 15 * time.Second
+	}
+}
+
 type Config struct {
 	Url string `yaml:"url"`
 
@@ -32,6 +61,8 @@ type Config struct {
 	LogLevel string `yaml:"log_level"`
 
 	DesecToken string `yaml:"desec_token"`
+
+	SSL SSLConfig `yaml:"ssl"`
 
 	GlobalLanguages   []string      `yaml:"languages,omitempty"`
 	GlobalResolutions []string      `yaml:"resolutions,omitempty"`
@@ -83,6 +114,10 @@ func (c *Config) ApplyDefaults() {
 		logrus.Fatal("Download directory is not set")
 	}
 
+	// Set SSL defaults from main config
+	c.SSL.Url = c.Url
+	c.SSL.DesecToken = c.DesecToken
+
 	for i := range c.Sites {
 		site := &c.Sites[i]
 
@@ -128,6 +163,7 @@ func LoadConfig(path string) (*Config, error) {
 	}
 
 	cfg.ApplyDefaults()
+	cfg.SSL.ApplyDefaults()
 	return &cfg, nil
 }
 

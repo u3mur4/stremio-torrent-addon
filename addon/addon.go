@@ -1,10 +1,8 @@
 package addon
 
 import (
+	"context"
 	"fmt"
-	"net/url"
-	"path/filepath"
-	"time"
 
 	ts "github.com/anacrolix/torrent"
 	"github.com/gin-gonic/gin"
@@ -60,42 +58,32 @@ func New(configPath string) (*Addon, error) {
 func (a *Addon) Run() error {
 	gin.SetMode(gin.ReleaseMode)
 
+	var sslManager *SSLManager
 	certPath := ""
 	keyPath := ""
 
-	if a.config.DesecToken != "" {
-		u, _ := url.Parse(a.config.Url)
-		domain := u.Hostname()
-		cachedIP := readDNSIP(a.config.CacheDir)
-		localIP, _ := GetLocalIP()
-
-		if localIP != cachedIP {
+	if a.config.SSL.DesecToken != "" {
+		sslManager = NewSSLManager(&a.config.SSL, a.config.CacheDir)
+		localIP, err := GetLocalIP()
+		if err != nil {
+			logrus.Warnf("Failed to get local IP: %v", err)
+		} else if sslManager.NeedsDNSUpdate(localIP) {
 			logrus.Info("DNS IP changed, updating...")
-			if err := UpdateDNS(domain, a.config.DesecToken, localIP); err != nil {
+			if err := sslManager.UpdateDNS(localIP); err != nil {
 				logrus.Warnf("Failed to update DNS: %v", err)
-			} else {
-				cacheDNSIP(a.config.CacheDir, localIP)
 			}
-			time.Sleep(15 * time.Second)
 		}
 
-		certDir := filepath.Join(a.config.CacheDir, "certs")
-		certPath = filepath.Join(certDir, "cert.crt")
-		keyPath = filepath.Join(certDir, "cert.key")
-
-		if !CertExistsAndValid(certPath, 30) {
+		if sslManager.NeedsCert() {
 			logrus.Info("Obtaining new certificate...")
-			certs, err := ObtainCert(domain, a.config.DesecToken)
-			if err != nil {
+			if err := sslManager.ObtainCert(); err != nil {
 				return fmt.Errorf("failed to obtain certificate: %w", err)
 			}
-			if err := SaveCerts(certPath, keyPath, certs); err != nil {
-				return fmt.Errorf("failed to save certificates: %w", err)
-			}
 		}
 
-		go RenewalLoop(certPath, keyPath, domain, a.config.DesecToken)
-		logrus.Infof("Starting HTTPS server on %s", domain)
+		certPath, keyPath = sslManager.CertPaths()
+		go sslManager.StartRenewalLoop(context.Background()) // TODO: use proper context for shutdown
+		logrus.Infof("Starting HTTPS server on %s", sslManager.domain)
 	}
 
 	engine := a.Router()
