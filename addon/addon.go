@@ -62,9 +62,9 @@ func (a *Addon) Run() error {
 
 	sslManager, err := NewSSLManager(&a.config.SSL, a.config.CacheDir)
 	if err != nil {
-		logrus.Warnf("Skipping SSL handling: %v", err)
+		logrus.WithError(err).Warn("Skipping SSL handling, falling back to HTTP")
 		addr := fmt.Sprintf(":%d", a.config.Port)
-		logrus.Infof("Starting HTTP server on %s", addr)
+		logrus.WithFields(logrus.Fields{"port": a.config.Port, "mode": "HTTP"}).Info("Starting server")
 		return engine.Run(addr)
 	}
 
@@ -74,7 +74,7 @@ func (a *Addon) Run() error {
 	go sslManager.StartRenewalLoop(context.Background())
 	certPath, keyPath := sslManager.CertPaths()
 	addr := fmt.Sprintf(":%d", a.config.Port)
-	logrus.Infof("Starting HTTPS server on %s", addr)
+	logrus.WithFields(logrus.Fields{"port": a.config.Port, "mode": "HTTPS", "domain": sslManager.domain}).Info("Starting server")
 	return engine.RunTLS(addr, certPath, keyPath)
 }
 
