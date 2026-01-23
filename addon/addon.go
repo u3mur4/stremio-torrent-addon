@@ -63,8 +63,9 @@ func (a *Addon) Run() error {
 	sslManager, err := NewSSLManager(&a.config.SSL, a.config.CacheDir)
 	if err != nil {
 		logrus.Warnf("Skipping SSL handling: %v", err)
-		logrus.Info("Starting HTTP server on :8443")
-		return engine.Run(":8443")
+		addr := fmt.Sprintf(":%d", a.config.Port)
+		logrus.Infof("Starting HTTP server on %s", addr)
+		return engine.Run(addr)
 	}
 
 	if err := sslManager.Update(); err != nil {
@@ -72,8 +73,9 @@ func (a *Addon) Run() error {
 	}
 	go sslManager.StartRenewalLoop(context.Background())
 	certPath, keyPath := sslManager.CertPaths()
-	logrus.Infof("Starting HTTPS server on %s", sslManager.domain)
-	return engine.RunTLS(":8443", certPath, keyPath)
+	addr := fmt.Sprintf(":%d", a.config.Port)
+	logrus.Infof("Starting HTTPS server on %s", addr)
+	return engine.RunTLS(addr, certPath, keyPath)
 }
 
 func (a *Addon) Torrent(site, torrentID string, download bool) (*ts.Torrent, error) {

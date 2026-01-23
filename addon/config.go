@@ -48,6 +48,8 @@ type Config struct {
 
 	LogLevel string `yaml:"log_level"`
 
+	Port int `yaml:"port"`
+
 	SSL SSLConfig `yaml:"ssl"`
 
 	GlobalLanguages   []string      `yaml:"languages,omitempty"`
@@ -74,6 +76,10 @@ func (c *Config) ApplyDefaults() {
 
 	if c.Url == "" {
 		logrus.Fatal("URL is not set")
+	}
+
+	if c.Port == 0 {
+		c.Port = 8443
 	}
 
 	if c.CacheDir == "" {
