@@ -24,20 +24,12 @@ type SiteConfig struct {
 }
 
 type SSLConfig struct {
-	Url              string        `yaml:"url"`
-	DesecToken       string        `yaml:"desec_token"`
-	CertValidityDays int           `yaml:"cert_validity_days"`
-	RenewalInterval  time.Duration `yaml:"renewal_interval"`
-	CertEmail        string        `yaml:"cert_email"`
+	Url        string `yaml:"url"`
+	DesecToken string `yaml:"desec_token"`
+	CertEmail  string `yaml:"cert_email"`
 }
 
 func (sc *SSLConfig) ApplyDefaults() {
-	if sc.CertValidityDays == 0 {
-		sc.CertValidityDays = 30
-	}
-	if sc.RenewalInterval == 0 {
-		sc.RenewalInterval = 24 * time.Hour
-	}
 	if sc.CertEmail == "" {
 		if u, err := url.Parse(sc.Url); err == nil {
 			sc.CertEmail = "admin@" + u.Hostname()

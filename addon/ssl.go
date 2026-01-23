@@ -29,13 +29,11 @@ import (
 )
 
 type SSLManager struct {
-	domain           string
-	token            string
-	cacheDir         string
-	certDir          string
-	certValidityDays int
-	renewalInterval  time.Duration
-	certEmail        string
+	domain    string
+	token     string
+	cacheDir  string
+	certDir   string
+	certEmail string
 }
 
 func NewSSLManager(sslCfg *SSLConfig, cacheDir string) *SSLManager {
@@ -43,13 +41,11 @@ func NewSSLManager(sslCfg *SSLConfig, cacheDir string) *SSLManager {
 	domain := u.Hostname()
 	certDir := filepath.Join(cacheDir, "certs")
 	return &SSLManager{
-		domain:           domain,
-		token:            sslCfg.DesecToken,
-		cacheDir:         cacheDir,
-		certDir:          certDir,
-		certValidityDays: sslCfg.CertValidityDays,
-		renewalInterval:  sslCfg.RenewalInterval,
-		certEmail:        sslCfg.CertEmail,
+		domain:    domain,
+		token:     sslCfg.DesecToken,
+		cacheDir:  cacheDir,
+		certDir:   certDir,
+		certEmail: sslCfg.CertEmail,
 	}
 }
 
@@ -161,10 +157,10 @@ func (sm *SSLManager) certExistsAndValid() bool {
 		return false
 	}
 
-	// Check if it expires in less than xDays
-	expiryLimit := time.Now().AddDate(0, 0, sm.certValidityDays)
+	// Check if it expires in less than 30 days
+	expiryLimit := time.Now().AddDate(0, 0, 30)
 	if cert.NotAfter.Before(expiryLimit) {
-		logrus.Warnf("Certificate %s expires soon: %v (limit: %d days)", certPath, cert.NotAfter, sm.certValidityDays)
+		logrus.Warnf("Certificate %s expires soon: %v (limit: 30 days)", certPath, cert.NotAfter)
 		return false
 	}
 
@@ -268,7 +264,7 @@ func (sm *SSLManager) ObtainCert() error {
 }
 
 func (sm *SSLManager) StartRenewalLoop(ctx context.Context) {
-	ticker := time.NewTicker(sm.renewalInterval)
+	ticker := time.NewTicker(24 * time.Hour)
 	defer ticker.Stop()
 	for {
 		select {
