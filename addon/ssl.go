@@ -49,6 +49,31 @@ func NewSSLManager(sslCfg *SSLConfig, cacheDir string) *SSLManager {
 	}
 }
 
+func (sm *SSLManager) Update() error {
+	localIP, err := GetLocalIP()
+	if err != nil {
+		logrus.Warnf("Failed to get local IP: %v", err)
+		return err
+	}
+
+	if sm.NeedsDNSUpdate(localIP) {
+		logrus.Info("DNS IP changed, updating...")
+		if err := sm.UpdateDNS(localIP); err != nil {
+			logrus.Warnf("Failed to update DNS: %v", err)
+			return err
+		}
+	}
+
+	if sm.NeedsCert() {
+		logrus.Info("Obtaining new certificate...")
+		if err := sm.ObtainCert(); err != nil {
+			return fmt.Errorf("failed to obtain certificate: %w", err)
+		}
+	}
+
+	return nil
+}
+
 func (sm *SSLManager) NeedsDNSUpdate(localIP string) bool {
 	cachedIP := sm.readDNSIP()
 	return localIP != cachedIP

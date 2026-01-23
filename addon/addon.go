@@ -59,38 +59,19 @@ func (a *Addon) Run() error {
 	gin.SetMode(gin.ReleaseMode)
 
 	var sslManager *SSLManager
-	certPath := ""
-	keyPath := ""
-
-	if a.config.SSL.DesecToken != "" {
-		sslManager = NewSSLManager(&a.config.SSL, a.config.CacheDir)
-		localIP, err := GetLocalIP()
-		if err != nil {
-			logrus.Warnf("Failed to get local IP: %v", err)
-		} else if sslManager.NeedsDNSUpdate(localIP) {
-			logrus.Info("DNS IP changed, updating...")
-			if err := sslManager.UpdateDNS(localIP); err != nil {
-				logrus.Warnf("Failed to update DNS: %v", err)
-			}
-		}
-
-		if sslManager.NeedsCert() {
-			logrus.Info("Obtaining new certificate...")
-			if err := sslManager.ObtainCert(); err != nil {
-				return fmt.Errorf("failed to obtain certificate: %w", err)
-			}
-		}
-
-		certPath, keyPath = sslManager.CertPaths()
-		go sslManager.StartRenewalLoop(context.Background()) // TODO: use proper context for shutdown
-		logrus.Infof("Starting HTTPS server on %s", sslManager.domain)
-	}
 
 	engine := a.Router()
-
-	if certPath != "" {
+	if a.config.SSL.DesecToken != "" {
+		sslManager = NewSSLManager(&a.config.SSL, a.config.CacheDir)
+		if err := sslManager.Update(); err != nil {
+			return fmt.Errorf("failed to update SSL: %w", err)
+		}
+		go sslManager.StartRenewalLoop(context.Background())
+		certPath, keyPath := sslManager.CertPaths()
+		logrus.Infof("Starting HTTPS server on %s", sslManager.domain)
 		return engine.RunTLS(":8443", certPath, keyPath)
 	}
+
 	logrus.Info("Starting HTTP server on :8443")
 	return engine.Run(":8443")
 }
