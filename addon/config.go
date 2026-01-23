@@ -48,8 +48,6 @@ type Config struct {
 
 	LogLevel string `yaml:"log_level"`
 
-	DesecToken string `yaml:"desec_token"`
-
 	SSL SSLConfig `yaml:"ssl"`
 
 	GlobalLanguages   []string      `yaml:"languages,omitempty"`
@@ -104,7 +102,6 @@ func (c *Config) ApplyDefaults() {
 
 	// Set SSL defaults from main config
 	c.SSL.Url = c.Url
-	c.SSL.DesecToken = c.DesecToken
 
 	for i := range c.Sites {
 		site := &c.Sites[i]
