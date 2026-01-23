@@ -39,13 +39,14 @@ func (s *fileStore) pathToKey(filePath string) string {
 }
 
 func (s *fileStore) Save(key string, reader io.Reader) (string, error) {
-	data, err := io.ReadAll(reader)
+	filePath := s.keyToPath(key)
+	file, err := os.Create(filePath)
 	if err != nil {
 		return "", err
 	}
+	defer file.Close()
 
-	filePath := s.keyToPath(key)
-	err = os.WriteFile(filePath, data, 0644)
+	_, err = io.Copy(file, reader)
 	if err != nil {
 		return "", err
 	}
