@@ -57,25 +57,26 @@ func New(configPath string) (*Addon, error) {
 
 func (a *Addon) Run() error {
 	gin.SetMode(gin.ReleaseMode)
-
-	engine := a.Router()
+	addr := fmt.Sprintf(":%d", a.config.Port)
 
 	sslManager, err := NewSSLManager(&a.config.SSL, a.config.CacheDir)
 	if err != nil {
 		logrus.WithError(err).Warn("Skipping SSL handling, falling back to HTTP")
-		addr := fmt.Sprintf(":%d", a.config.Port)
 		logrus.WithFields(logrus.Fields{"port": a.config.Port, "mode": "HTTP"}).Info("Starting server")
-		return engine.Run(addr)
+		return a.Router().Run(addr)
 	}
 
+	return a.runWithSSL(sslManager, addr)
+}
+
+func (a *Addon) runWithSSL(sslManager *SSLManager, addr string) error {
 	if err := sslManager.Update(); err != nil {
 		return fmt.Errorf("failed to update SSL: %w", err)
 	}
 	go sslManager.StartRenewalLoop(context.Background())
 	certPath, keyPath := sslManager.CertPaths()
-	addr := fmt.Sprintf(":%d", a.config.Port)
 	logrus.WithFields(logrus.Fields{"port": a.config.Port, "mode": "HTTPS", "domain": sslManager.domain}).Info("Starting server")
-	return engine.RunTLS(addr, certPath, keyPath)
+	return a.Router().RunTLS(addr, certPath, keyPath)
 }
 
 func (a *Addon) Torrent(site, torrentID string, download bool) (*ts.Torrent, error) {
