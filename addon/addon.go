@@ -58,11 +58,12 @@ func New(configPath string) (*Addon, error) {
 func (a *Addon) Run() error {
 	gin.SetMode(gin.ReleaseMode)
 
-	var sslManager *SSLManager
-
 	engine := a.Router()
-	if a.config.SSL.DesecToken != "" {
-		sslManager = NewSSLManager(&a.config.SSL, a.config.CacheDir)
+
+	sslManager, err := NewSSLManager(&a.config.SSL, a.config.CacheDir)
+	if err != nil {
+		logrus.Warnf("Skipping SSL handling: %v", err)
+	} else {
 		if err := sslManager.Update(); err != nil {
 			return fmt.Errorf("failed to update SSL: %w", err)
 		}

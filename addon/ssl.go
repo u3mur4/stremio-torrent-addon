@@ -36,17 +36,24 @@ type SSLManager struct {
 	certEmail string
 }
 
-func NewSSLManager(sslCfg *SSLConfig, cacheDir string) *SSLManager {
-	u, _ := url.Parse(sslCfg.Url)
-	domain := u.Hostname()
-	certDir := filepath.Join(cacheDir, "certs")
+func NewSSLManager(sslCfg *SSLConfig, cacheDir string) (*SSLManager, error) {
+	if sslCfg.DesecToken == "" {
+		return nil, fmt.Errorf("DesecToken is required for SSL operations")
+	}
+	if sslCfg.Url == "" {
+		return nil, fmt.Errorf("Url is required for SSL operations")
+	}
+	u, err := url.Parse(sslCfg.Url)
+	if err != nil {
+		return nil, fmt.Errorf("invalid Url: %w", err)
+	}
 	return &SSLManager{
-		domain:    domain,
+		domain:    u.Hostname(),
 		token:     sslCfg.DesecToken,
 		cacheDir:  cacheDir,
-		certDir:   certDir,
+		certDir:   filepath.Join(cacheDir, "certs"),
 		certEmail: sslCfg.CertEmail,
-	}
+	}, nil
 }
 
 func (sm *SSLManager) Update() error {
