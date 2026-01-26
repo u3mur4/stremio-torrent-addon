@@ -3,6 +3,7 @@ package main
 import (
 	"github.com/spf13/cobra"
 	"github.com/u3mur4/stremio-torrent-addon/addon"
+	"github.com/u3mur4/stremio-torrent-addon/logger"
 )
 
 func main() {
@@ -16,6 +17,8 @@ func main() {
 			if err != nil {
 				panic(err)
 			}
+
+			logger.Init(cfg.LogLevel)
 
 			manager, err := addon.NewAddonManager(cfg.DownloadDir, addon.AddonManagerOptions{
 				Url:        cfg.Url,

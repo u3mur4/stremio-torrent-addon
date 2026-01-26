@@ -74,13 +74,6 @@ type AddonManager struct {
 
 // NewAddonManager creates a new AddonManager instance
 func NewAddonManager(downloadDir string, options AddonManagerOptions) (*AddonManager, error) {
-	// TODO: create logging package
-	// if level, err := logrus.ParseLevel(config.LogLevel); err == nil {
-	// 	logrus.SetLevel(level)
-	// } else {
-	// 	logrus.SetLevel(logrus.WarnLevel)
-	// }
-
 	server, err := NewTorrentServer(downloadDir, options.CacheDir)
 	if err != nil {
 		logrus.Fatalf("Failed to create torrent server: %v", err)
