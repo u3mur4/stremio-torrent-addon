@@ -16,6 +16,7 @@ type TorrentServer struct {
 	TorrentsCache  map[string]*torrent.Torrent
 	PausedTorrents map[string]int
 	ActiveStreams  map[string]int
+	DownloadDir    string
 	store          Store
 	mu             sync.Mutex
 }
@@ -54,6 +55,7 @@ func NewTorrentServer(downloadsDir, cacheDir string) (*TorrentServer, error) {
 		TorrentsCache:  map[string]*torrent.Torrent{},
 		PausedTorrents: map[string]int{},
 		ActiveStreams:  map[string]int{},
+		DownloadDir:    downloadsDir,
 		store:          store,
 	}
 
@@ -143,7 +145,7 @@ func (s *TorrentServer) Delete(key string) error {
 	return nil
 }
 
-func (s *TorrentServer) DeleteOldTorrentWithData(sites []SiteConfig) error {
+func (s *TorrentServer) DeleteOldTorrentWithData() error {
 	// files, err := os.ReadDir(s.TorrentsDir)
 	// if err != nil {
 	// 	return err

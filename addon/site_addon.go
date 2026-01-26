@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/url"
 	"os"
 	"path"
@@ -22,13 +21,11 @@ type SiteAddon struct {
 	site          site.Site
 	torrentServer *TorrentServer
 	config        *SiteConfig
-	baseURL       string
-	port          int
-	downloadDir   string
+	baseURL       *url.URL
 }
 
 // NewSiteAddon creates a new SiteAddon instance
-func NewSiteAddon(siteConfig *SiteConfig, torrentServer *TorrentServer, baseURL string, port int, cacheDir string, downloadDir string) (*SiteAddon, error) {
+func NewSiteAddon(siteConfig *SiteConfig, torrentServer *TorrentServer, baseURL *url.URL, cacheDir string) (*SiteAddon, error) {
 	// Create site instance
 	s, err := NewSiteFromConfig(*siteConfig, cacheDir)
 	if err != nil {
@@ -46,8 +43,6 @@ func NewSiteAddon(siteConfig *SiteConfig, torrentServer *TorrentServer, baseURL 
 		torrentServer: torrentServer,
 		config:        siteConfig,
 		baseURL:       baseURL,
-		port:          port,
-		downloadDir:   downloadDir,
 	}, nil
 }
 
@@ -150,21 +145,19 @@ func (sa *SiteAddon) Torrent(torrentID string, download bool) (*ts.Torrent, erro
 
 // makePlayURL creates a play URL for streaming
 func (sa *SiteAddon) makePlayURL(resultID, fileID string) (string, error) {
-	// TODO: maybe store url as url.URL instead of string and parsing it every time
-	u, err := url.Parse(sa.baseURL)
-	if err != nil {
-		return "", err
-	}
+	u := *sa.baseURL
 
-	u.Host = net.JoinHostPort(u.Hostname(), strconv.Itoa(sa.port))
-
-	u.Path, _ = url.JoinPath(
+	newPath, err := url.JoinPath(
 		u.Path,
-		sa.config.Type,
 		"play",
 		resultID,
 		fileID,
 	)
+	u.Path = newPath
+
+	if err != nil {
+		return "", err
+	}
 
 	return u.String(), nil
 }
@@ -270,7 +263,7 @@ func (sa *SiteAddon) handlePlayGet() gin.HandlerFunc {
 		contentType := GetContentTypeFromExtension(file.DisplayPath())
 		fileLength := file.Length()
 
-		reader := getReader(file, sa.downloadDir)
+		reader := getReader(file, sa.torrentServer.DownloadDir)
 
 		torrentKey := fmt.Sprintf("%s_%s", sa.config.Type, c.Param("torrent_id"))
 		sa.torrentServer.Prioritize(torrentKey)
