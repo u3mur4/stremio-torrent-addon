@@ -1,9 +1,8 @@
 package site
 
 import (
+	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -70,67 +69,39 @@ func (sc *MemoryCache[T]) GetOrFetch(key string, fetcher func() T) T {
 	return result
 }
 
-// FileCache structure to manage disk-based caching
-type FileCache struct {
-	cacheDir string
-	mu       sync.Mutex
+type cachedSite struct {
+	site         Site
+	searchCache  *MemoryCache[[]TorrentInfo]
+	torrentCache *MemoryCache[io.Reader]
 }
 
-func NewFileCache(cacheDir string) (*FileCache, error) {
-	err := os.MkdirAll(cacheDir, 0755)
-	if err != nil {
-		return nil, err
+func NewCachedSite(site Site) Site {
+	return &cachedSite{
+		site:         site,
+		searchCache:  NewMemoryCache[[]TorrentInfo](),
+		torrentCache: NewMemoryCache[io.Reader](),
 	}
-
-	return &FileCache{
-		cacheDir: cacheDir,
-	}, nil
 }
 
-// GetOrFetch function that manages disk-based caching
-func (fc *FileCache) GetOrFetch(key string, fetcher func() (io.Reader, error)) (io.Reader, error) {
-	fc.mu.Lock()
-	defer fc.mu.Unlock()
-
-	log := logrus.WithField("key", key).WithField("cache", "memory")
-
-	// Construct the full file path from cacheDir and id
-	filePath := filepath.Join(fc.cacheDir, key)
-
-	// Check if the file exists and read it if it's valid
-	_, err := os.Stat(filePath)
-	if err == nil {
-		log.Debug("cache hit")
-		return os.Open(filePath)
-	}
-
-	return fc.cacheAndReturnResult(key, fetcher)
+func (s *cachedSite) Name() string {
+	return s.site.Name()
 }
 
-func (fc *FileCache) cacheAndReturnResult(key string, fetcher func() (io.Reader, error)) (io.Reader, error) {
-	log := logrus.WithField("key", key).WithField("cache", "file")
+func (s *cachedSite) key(request SearchRequest) string {
+	return fmt.Sprintf("%s/%d/%d", request.ImdbID, request.Season, request.Episode)
+}
 
-	// Fetch new data
-	result, err := fetcher()
-	if err != nil {
-		return nil, err
-	}
+func (s *cachedSite) Search(request SearchRequest) []TorrentInfo {
+	return s.searchCache.GetOrFetch(s.key(request), func() []TorrentInfo {
+		return s.site.Search(request)
+	})
+}
 
-	// Write the result to disk
-	filePath := filepath.Join(fc.cacheDir, key)
-	file, err := os.Create(filePath)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-
-	// Copy the data from the result to the file
-	_, err = io.Copy(file, result)
-	if err != nil {
-		return nil, err
-	}
-
-	// Re-open the file to return an io.Reader
-	log.Debug("new entry")
-	return os.Open(filePath)
+func (s *cachedSite) Download(id string) (reader io.Reader, err error) {
+	// TODO: GetOrFetch should return error
+	reader = s.torrentCache.GetOrFetch(id, func() io.Reader {
+		reader, err = s.site.Download(id)
+		return reader
+	})
+	return reader, err
 }
