@@ -27,13 +27,20 @@ import (
 
 const (
 	// DNS provider configuration
-	DesecTTL                = "3600"
-	DesecPropagationTimeout = 5 * time.Minute
-	DesecPollingInterval    = 10 * time.Second
+	desecTTL                = 3600
+	desecPropagationTimeout = 5 * time.Minute
+	desecPollingInterval    = 10 * time.Second
 
 	// Certificate configuration
-	CertKeyType = certcrypto.RSA2048
-	CertBundle  = true
+	certKeyType = certcrypto.RSA2048
+	certBundle  = true
+
+	// Certificate validation
+	certExpiryDays = 30
+
+	// Renewal configuration
+	renewalCheckInterval = 24 * time.Hour
+
 )
 
 type SSLManager struct {
@@ -94,7 +101,10 @@ func (sm *SSLManager) syncDNS() error {
 	}
 
 	path := sm.ipCachePath()
-	data, _ := os.ReadFile(path)
+	data, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("failed to read IP cache file: %w", err)
+	}
 	cachedIP := string(data)
 
 	if localIP != cachedIP {
@@ -121,7 +131,7 @@ func (sm *SSLManager) updateDeSECDNS(ip string) error {
 		SubName: subname,
 		Type:    "A",
 		Records: []string{ip},
-		TTL:     3600,
+		TTL:     desecTTL,
 	}
 
 	// Use Replace (PUT) to completely overwrite the record set.
@@ -188,14 +198,33 @@ func (sm *SSLManager) CertExistsAndValid() bool {
 		return false
 	}
 
-	// Check if it expires in less than 30 days
-	expiryLimit := time.Now().AddDate(0, 0, 30)
+	// Check if it expires in less than configured days
+	expiryLimit := time.Now().AddDate(0, 0, certExpiryDays)
 	if cert.NotAfter.Before(expiryLimit) {
-		logrus.Warnf("Certificate %s expires soon: %v (limit: 30 days)", certPath, cert.NotAfter)
+		logrus.Warnf("Certificate %s expires soon: %v (limit: %d days)", certPath, cert.NotAfter, certExpiryDays)
 		return false
 	}
 
 	return true
+}
+
+// MyUser implements the ACME user interface for certificate management
+type MyUser struct {
+	Email        string
+	Registration *registration.Resource
+	key          crypto.PrivateKey
+}
+
+func (u *MyUser) GetEmail() string {
+	return u.Email
+}
+
+func (u *MyUser) GetRegistration() *registration.Resource {
+	return u.Registration
+}
+
+func (u *MyUser) GetPrivateKey() crypto.PrivateKey {
+	return u.key
 }
 
 func (sm *SSLManager) createACMEUser() (*MyUser, error) {
@@ -213,15 +242,15 @@ func (sm *SSLManager) createACMEUser() (*MyUser, error) {
 func (sm *SSLManager) createLegoConfig(user *MyUser) *lego.Config {
 	config := lego.NewConfig(user)
 	config.CADirURL = lego.LEDirectoryProduction
-	config.Certificate.KeyType = CertKeyType
+	config.Certificate.KeyType = certKeyType
 	return config
 }
 
 func (sm *SSLManager) setupDNSProvider() (*legodesec.DNSProvider, error) {
 	desecConfig := legodesec.NewDefaultConfig()
 	desecConfig.Token = sm.token
-	desecConfig.PropagationTimeout = DesecPropagationTimeout
-	desecConfig.PollingInterval = DesecPollingInterval
+	desecConfig.PropagationTimeout = desecPropagationTimeout
+	desecConfig.PollingInterval = desecPollingInterval
 
 	provider, err := legodesec.NewDNSProviderConfig(desecConfig)
 	if err != nil {
@@ -270,7 +299,7 @@ func (sm *SSLManager) obtainCert() (*certificate.Resource, error) {
 
 	request := certificate.ObtainRequest{
 		Domains: []string{sm.domain},
-		Bundle:  CertBundle,
+		Bundle:  certBundle,
 	}
 
 	certificates, err := client.Certificate.Obtain(request)
@@ -286,22 +315,29 @@ func (sm *SSLManager) ObtainCert() error {
 	if err != nil {
 		return err
 	}
+	// File permissions
+	const CertFileMode = 0644
+	const KeyFileMode  = 0600
+	const DirFileMode  = 0755
+
 	certPath, keyPath := sm.CertPaths()
-	err = os.MkdirAll(filepath.Dir(certPath), 0755)
-	if err != nil {
-		return err
+	if err := os.MkdirAll(filepath.Dir(certPath), DirFileMode); err != nil {
+		return fmt.Errorf("failed to create certificate directory: %w", err)
 	}
 
-	err = os.WriteFile(certPath, certs.Certificate, 0644)
-	if err != nil {
-		return err
+	if err := os.WriteFile(certPath, certs.Certificate, CertFileMode); err != nil {
+		return fmt.Errorf("failed to write certificate file: %w", err)
 	}
 
-	return os.WriteFile(keyPath, certs.PrivateKey, 0600)
+	if err := os.WriteFile(keyPath, certs.PrivateKey, KeyFileMode); err != nil {
+		return fmt.Errorf("failed to write private key file: %w", err)
+	}
+
+	return nil
 }
 
 func (sm *SSLManager) StartRenewalLoop(ctx context.Context) {
-	ticker := time.NewTicker(24 * time.Hour)
+	ticker := time.NewTicker(renewalCheckInterval)
 	defer ticker.Stop()
 	for {
 		select {
@@ -315,22 +351,6 @@ func (sm *SSLManager) StartRenewalLoop(ctx context.Context) {
 			}
 		}
 	}
-}
-
-type MyUser struct {
-	Email        string
-	Registration *registration.Resource
-	key          crypto.PrivateKey
-}
-
-func (u *MyUser) GetEmail() string {
-	return u.Email
-}
-func (u *MyUser) GetRegistration() *registration.Resource {
-	return u.Registration
-}
-func (u *MyUser) GetPrivateKey() crypto.PrivateKey {
-	return u.key
 }
 
 func GetLocalIP() (string, error) {
