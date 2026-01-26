@@ -59,6 +59,10 @@ func NewSSLManager(mainUrl string, desecToken string, certEmail string, cacheDir
 	}, nil
 }
 
+func (sm *SSLManager) ipCachePath() string {
+	return filepath.Join(sm.cacheDir, "last_dns_ip")
+}
+
 func (sm *SSLManager) Update() error {
 	localIP, err := GetLocalIP()
 	if err != nil {
@@ -66,7 +70,7 @@ func (sm *SSLManager) Update() error {
 		return err
 	}
 
-	path := filepath.Join(sm.cacheDir, "last_dns_ip")
+	path := sm.ipCachePath()
 	data, _ := os.ReadFile(path)
 	cachedIP := string(data)
 
@@ -167,7 +171,7 @@ func (sm *SSLManager) UpdateDNS(localIP string) error {
 	if err := sm.updateDNS(localIP); err != nil {
 		return err
 	}
-	path := filepath.Join(sm.cacheDir, "last_dns_ip")
+	path := sm.ipCachePath()
 	return os.WriteFile(path, []byte(localIP), 0644)
 }
 
@@ -346,7 +350,3 @@ func GetLocalIP() (string, error) {
 	}
 	return "", fmt.Errorf("no local IP address found")
 }
-
-
-
-
