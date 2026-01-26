@@ -2,7 +2,11 @@ package addon
 
 import (
 	"fmt"
+	"net"
+	"net/url"
+	"strconv"
 
+	"github.com/sirupsen/logrus"
 	"github.com/u3mur4/stremio-torrent-addon/site"
 )
 
@@ -58,6 +62,26 @@ func (a *Addon) Manifest(siteName string) (*Manifest, error) {
 	}, nil
 }
 
+func (a *Addon) makePlayURL(site, resultID, fileID string) (string, error) {
+	// TODO: maybe store url as url.URL instead of string and parsing it every time
+	u, err := url.Parse(a.config.Url)
+	if err != nil {
+		return "", err
+	}
+
+	u.Host = net.JoinHostPort(u.Hostname(), strconv.Itoa(a.config.Port))
+
+	u.Path, _ = url.JoinPath(
+		u.Path,
+		site,
+		"play",
+		resultID,
+		fileID,
+	)
+
+	return u.String(), nil
+}
+
 func (a *Addon) Search(site string, request site.SearchRequest) []Stream {
 	results := a.sites[site].Search(request)
 
@@ -67,9 +91,9 @@ func (a *Addon) Search(site string, request site.SearchRequest) []Stream {
 	}
 
 	results = Rank(results, RankingRequest{
-		TargetSeason: request.Season,
-		TargetEpisode: request.Episode,
-		PreferredLanguages: siteConfig.Languages,
+		TargetSeason:         request.Season,
+		TargetEpisode:        request.Episode,
+		PreferredLanguages:   siteConfig.Languages,
 		PreferredResolutions: siteConfig.Resolutions,
 	})
 
@@ -81,8 +105,13 @@ func (a *Addon) Search(site string, request site.SearchRequest) []Stream {
 		if len(season) > 0 && len(episode) > 0 {
 			fileID = fmt.Sprintf("%d.%d", season[0], episode[0])
 		}
+		url, err := a.makePlayURL(site, result.GetID(), fileID)
+		if err != nil {
+			logrus.WithError(err).Error("Failed to make play URL")
+			continue
+		}
 		streams = append(streams, Stream{
-			URL:           fmt.Sprintf("%s/%s/play/%s/%s", a.config.Url, site, result.GetID(), fileID),
+			URL:           url,
 			Title:         BuildDescriptionFromTorrent(result),
 			BehaviorHints: StreamBehaviorHints{NotWebReady: true},
 		})
