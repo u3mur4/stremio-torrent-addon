@@ -69,7 +69,11 @@ type AddonManager struct {
 	addons        map[string]*SiteAddon
 	config        map[string]SiteConfig
 	torrentServer *TorrentServer
-	options       AddonManagerOptions
+	baseURL       *url.URL
+	port          int
+	cacheDir      string
+	desecToken    string
+	desecEmail    string
 }
 
 // NewAddonManager creates a new AddonManager instance
@@ -84,14 +88,18 @@ func NewAddonManager(downloadDir string, options AddonManagerOptions) (*AddonMan
 
 	return &AddonManager{
 		addons:        map[string]*SiteAddon{},
+		config:        map[string]SiteConfig{},
 		torrentServer: server,
-		options:       options,
+		baseURL:       options.baseURL(),
+		port:          options.port(),
+		cacheDir:      options.cacheDir(),
+		desecToken:    options.DesecToken,
+		desecEmail:    options.CertEmail,
 	}, nil
 }
 
 func (am *AddonManager) AddSite(name string, args map[string]interface{}, siteConfig SiteConfig) error {
-	baseURL := am.options.baseURL()
-	addon, err := NewSiteAddon(name, args, &siteConfig, am.torrentServer, baseURL.JoinPath(name))
+	addon, err := NewSiteAddon(name, args, &siteConfig, am.torrentServer, am.baseURL.JoinPath(name))
 	if err != nil {
 		return err
 	}
@@ -119,13 +127,13 @@ func (am *AddonManager) Router() *gin.Engine {
 // Run starts the addon manager server
 func (am *AddonManager) Run() error {
 	gin.SetMode(gin.ReleaseMode)
-	addr := fmt.Sprintf(":%d", am.options.port())
+	addr := fmt.Sprintf(":%d", am.port)
 
-	certDir := filepath.Join(am.options.cacheDir(), "certs")
-	sslManager, err := NewSSLManager(am.options.Url, am.options.DesecToken, am.options.CertEmail, certDir)
+	certDir := filepath.Join(am.cacheDir, "certs")
+	sslManager, err := NewSSLManager(am.baseURL.String(), am.desecToken, am.desecEmail, certDir)
 	if err != nil {
 		logrus.WithError(err).Warn("Skipping SSL handling, falling back to HTTP")
-		logrus.WithFields(logrus.Fields{"port": am.options.port(), "mode": "HTTP"}).Info("Starting server")
+		logrus.WithFields(logrus.Fields{"port": am.port, "mode": "HTTP"}).Info("Starting server")
 		return am.Router().Run(addr)
 	}
 
@@ -139,7 +147,7 @@ func (am *AddonManager) runWithSSL(sslManager *SSLManager, addr string) error {
 	}
 	go sslManager.StartRenewalLoop(context.Background())
 	certPath, keyPath := sslManager.CertPaths()
-	logrus.WithFields(logrus.Fields{"port": am.options.port(), "mode": "HTTPS", "domain": sslManager.domain}).Info("Starting server")
+	logrus.WithFields(logrus.Fields{"port": am.port, "mode": "HTTPS", "domain": sslManager.domain}).Info("Starting server")
 	return am.Router().RunTLS(addr, certPath, keyPath)
 }
 
