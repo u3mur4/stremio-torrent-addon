@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,10 +19,10 @@ import (
 	"github.com/go-acme/lego/v4/certcrypto"
 	"github.com/go-acme/lego/v4/certificate"
 	"github.com/go-acme/lego/v4/lego"
-	"github.com/go-acme/lego/v4/providers/dns/desec"
+	legodesec "github.com/go-acme/lego/v4/providers/dns/desec"
 	"github.com/go-acme/lego/v4/registration"
-	"github.com/sirupsen/logrus"
 	"github.com/nrdcg/desec"
+	"github.com/sirupsen/logrus"
 )
 
 type SSLManager struct {
@@ -64,7 +65,7 @@ func (sm *SSLManager) Update() error {
 		return err
 	}
 
-	if !sm.certExistsAndValid() {
+	if !sm.CertExistsAndValid() {
 		logrus.Info("Obtaining new certificate...")
 		if err := sm.ObtainCert(); err != nil {
 			return fmt.Errorf("failed to obtain certificate: %w", err)
@@ -95,8 +96,6 @@ func (sm *SSLManager) syncDNS() error {
 	return nil
 }
 
-
-
 func (sm *SSLManager) updateDeSECDNS(ip string) error {
 	logrus.Infof("Updating deSEC DNS record for %s to %s", sm.domain, ip)
 
@@ -105,7 +104,7 @@ func (sm *SSLManager) updateDeSECDNS(ip string) error {
 		return fmt.Errorf("failed to parse domain: %w", err)
 	}
 
-	client := desec.NewClient(sm.token)
+	client := desec.New(sm.token, desec.NewDefaultClientOptions())
 
 	rrSet := desec.RRSet{
 		SubName: subname,
@@ -188,8 +187,6 @@ func (sm *SSLManager) CertExistsAndValid() bool {
 	return true
 }
 
-
-
 func (sm *SSLManager) obtainCert() (*certificate.Resource, error) {
 	logrus.Infof("Obtaining certificate for %s", sm.domain)
 
@@ -225,12 +222,12 @@ func (sm *SSLManager) obtainCert() (*certificate.Resource, error) {
 	}
 
 	// Set up deSEC provider
-	desecConfig := desec.NewDefaultConfig()
+	desecConfig := legodesec.NewDefaultConfig()
 	desecConfig.Token = sm.token
 	desecConfig.PropagationTimeout = 5 * time.Minute
 	desecConfig.PollingInterval = 10 * time.Second
 
-	provider, err := desec.NewDNSProviderConfig(desecConfig)
+	provider, err := legodesec.NewDNSProviderConfig(desecConfig)
 	if err != nil {
 		return nil, err
 	}
@@ -259,8 +256,6 @@ func (sm *SSLManager) obtainCert() (*certificate.Resource, error) {
 	return certificates, nil
 }
 
-
-
 func (sm *SSLManager) ObtainCert() error {
 	certs, err := sm.obtainCert()
 	if err != nil {
@@ -288,7 +283,7 @@ func (sm *SSLManager) StartRenewalLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if !sm.certExistsAndValid() {
+			if !sm.CertExistsAndValid() {
 				if err := sm.ObtainCert(); err != nil {
 					logrus.Errorf("Certificate renewal failed for %s: %v", sm.domain, err)
 				}
