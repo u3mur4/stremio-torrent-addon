@@ -24,14 +24,13 @@ type SiteConfig struct {
 }
 
 type SSLConfig struct {
-	Url        string `yaml:"url"`
 	DesecToken string `yaml:"desec_token"`
 	CertEmail  string `yaml:"cert_email"`
 }
 
-func (sc *SSLConfig) ApplyDefaults() {
+func (sc *SSLConfig) ApplyDefaults(mainUrl string) {
 	if sc.CertEmail == "" {
-		if u, err := url.Parse(sc.Url); err == nil {
+		if u, err := url.Parse(mainUrl); err == nil {
 			sc.CertEmail = "admin@" + u.Hostname()
 		} else {
 			sc.CertEmail = "admin@example.com" // fallback
@@ -106,9 +105,6 @@ func (c *Config) ApplyDefaults() {
 		logrus.Fatal("Download directory is not set")
 	}
 
-	// Set SSL defaults from main config
-	c.SSL.Url = c.Url
-
 	for i := range c.Sites {
 		site := &c.Sites[i]
 
@@ -154,7 +150,7 @@ func LoadConfig(path string) (*Config, error) {
 	}
 
 	cfg.ApplyDefaults()
-	cfg.SSL.ApplyDefaults()
+	cfg.SSL.ApplyDefaults(cfg.Url)
 	return &cfg, nil
 }
 

@@ -59,7 +59,7 @@ func (a *Addon) Run() error {
 	gin.SetMode(gin.ReleaseMode)
 	addr := fmt.Sprintf(":%d", a.config.Port)
 
-	sslManager, err := NewSSLManager(&a.config.SSL, a.config.CacheDir)
+	sslManager, err := NewSSLManager(a.config.Url, a.config.SSL.DesecToken, a.config.SSL.CertEmail, a.config.CacheDir)
 	if err != nil {
 		logrus.WithError(err).Warn("Skipping SSL handling, falling back to HTTP")
 		logrus.WithFields(logrus.Fields{"port": a.config.Port, "mode": "HTTP"}).Info("Starting server")
