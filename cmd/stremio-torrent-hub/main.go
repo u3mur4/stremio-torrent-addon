@@ -12,10 +12,35 @@ func main() {
 		Long:  "A torrent hub for Stremio that proxies torrent sites.",
 		Run: func(cmd *cobra.Command, args []string) {
 			configPath, _ := cmd.Flags().GetString("config")
-			manager, err := addon.NewAddonManager(configPath)
+			cfg, err := LoadConfig(configPath)
 			if err != nil {
 				panic(err)
 			}
+
+			manager, err := addon.NewAddonManager(cfg.DownloadDir, addon.AddonManagerOptions{
+				Url:        cfg.Url,
+				Port:       cfg.Port,
+				CacheDir:   cfg.CacheDir,
+				DesecToken: cfg.SSL.DesecToken,
+				CertEmail:  cfg.SSL.CertEmail,
+			})
+			if err != nil {
+				panic(err)
+			}
+
+			for _, siteConfig := range cfg.Sites {
+				if err := manager.AddSite(addon.SiteConfig{
+					Type:        siteConfig.Type,
+					Username:    siteConfig.Username,
+					Password:    siteConfig.Password,
+					Languages:   siteConfig.Languages,
+					Resolutions: siteConfig.Resolutions,
+					Expiration:  siteConfig.Expiration,
+				}); err != nil {
+					panic(err)
+				}
+			}
+
 			if err := manager.Run(); err != nil {
 				panic(err)
 			}

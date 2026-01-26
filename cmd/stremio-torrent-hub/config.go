@@ -1,16 +1,12 @@
-package addon
+package main
 
 import (
 	"fmt"
 	"net/url"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/sirupsen/logrus"
-	"github.com/u3mur4/stremio-torrent-addon/site"
-	"github.com/u3mur4/stremio-torrent-addon/site/ncore"
-	"github.com/u3mur4/stremio-torrent-addon/site/newinsane"
 	"gopkg.in/yaml.v3"
 )
 
@@ -80,18 +76,6 @@ func (c *Config) ApplyDefaults() {
 		c.Port = 8443
 	}
 
-	if c.CacheDir == "" {
-		userCacheDir, err := os.UserCacheDir()
-		if err != nil {
-			logrus.WithError(err).Fatal("Failed to get user cache directory")
-		}
-		c.CacheDir = filepath.Join(userCacheDir, "stremio-torrent-addon")
-	}
-	err := ensureDirExists(c.CacheDir)
-	if err != nil {
-		logrus.WithError(err).Fatal("Failed to create cache directory")
-	}
-
 	if c.DownloadDir == "" {
 		logrus.Fatal("Download directory is not set")
 	}
@@ -143,15 +127,4 @@ func LoadConfig(path string) (*Config, error) {
 	cfg.ApplyDefaults()
 	cfg.SSL.ApplyDefaults(cfg.Url)
 	return &cfg, nil
-}
-
-func NewSiteFromConfig(cfg SiteConfig, cacheDir string) (site.Site, error) {
-	switch cfg.Type {
-	case "ncore":
-		return ncore.New(cfg.Username, cfg.Password, cacheDir), nil
-	case "newinsane":
-		return newinsane.New(cfg.Username, cfg.Password, cacheDir), nil
-	default:
-		return nil, fmt.Errorf("unknown site type: %s", cfg.Type)
-	}
 }

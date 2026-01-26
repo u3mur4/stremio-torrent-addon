@@ -9,12 +9,24 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"time"
 
 	ts "github.com/anacrolix/torrent"
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 	"github.com/u3mur4/stremio-torrent-addon/site"
+	"github.com/u3mur4/stremio-torrent-addon/site/ncore"
+	"github.com/u3mur4/stremio-torrent-addon/site/newinsane"
 )
+
+type SiteConfig struct {
+	Type        string
+	Username    string
+	Password    string
+	Languages   []string
+	Resolutions []string
+	Expiration  time.Duration
+}
 
 // SiteAddon handles addon functionality for a single site
 type SiteAddon struct {
@@ -22,6 +34,17 @@ type SiteAddon struct {
 	torrentServer *TorrentServer
 	config        *SiteConfig
 	baseURL       *url.URL
+}
+
+func NewSiteFromConfig(cfg SiteConfig, cacheDir string) (site.Site, error) {
+	switch cfg.Type {
+	case "ncore":
+		return ncore.New(cfg.Username, cfg.Password, cacheDir), nil
+	case "newinsane":
+		return newinsane.New(cfg.Username, cfg.Password, cacheDir), nil
+	default:
+		return nil, fmt.Errorf("unknown site type: %s", cfg.Type)
+	}
 }
 
 // NewSiteAddon creates a new SiteAddon instance
