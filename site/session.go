@@ -5,12 +5,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/cookiejar"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"sync"
-
-	jujucookiejar "github.com/juju/persistent-cookiejar"
 )
 
 var ErrLoginFailed = fmt.Errorf("login failed")
@@ -19,7 +17,6 @@ type Session struct {
 	BaseURL *url.URL
 	Config  LoginConfig
 	mu      sync.Mutex
-	jar     *jujucookiejar.Jar
 	client  *http.Client
 }
 
@@ -28,7 +25,7 @@ type LoginConfig struct {
 	FormFields url.Values
 }
 
-func NewSession(site string, config LoginConfig, cacheDir string) (*Session, error) {
+func NewSession(site string, config LoginConfig) (*Session, error) {
 	u, err := url.Parse(site)
 	if err != nil {
 		return nil, err
@@ -37,9 +34,7 @@ func NewSession(site string, config LoginConfig, cacheDir string) (*Session, err
 	// Normalize URL
 	u.Path = strings.TrimRight(u.Path, "/")
 
-	jar, err := jujucookiejar.New(&jujucookiejar.Options{
-		Filename: filepath.Join(cacheDir, "cookies", u.Host+".json"),
-	})
+	jar, err := cookiejar.New(nil)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +42,6 @@ func NewSession(site string, config LoginConfig, cacheDir string) (*Session, err
 	return &Session{
 		BaseURL: u,
 		Config:  config,
-		jar:     jar,
 		client:  &http.Client{Jar: jar},
 	}, nil
 }
@@ -66,8 +60,6 @@ func (c *Session) doStream(req *http.Request) (io.ReadCloser, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-
-	_ = c.jar.Save()
 
 	return resp.Body, resp.StatusCode, nil
 }
@@ -142,8 +134,6 @@ func (c *Session) login() error {
 	if resp.StatusCode != http.StatusOK {
 		return ErrLoginFailed
 	}
-
-	_ = c.jar.Save()
 
 	return nil
 }

@@ -45,12 +45,11 @@ const (
 type SSLManager struct {
 	domain    string
 	token     string
-	cacheDir  string
 	certDir   string
 	certEmail string
 }
 
-func NewSSLManager(mainUrl string, desecToken string, certEmail string, cacheDir string) (*SSLManager, error) {
+func NewSSLManager(mainUrl string, desecToken string, certEmail string, certDir string) (*SSLManager, error) {
 	if mainUrl == "" {
 		return nil, fmt.Errorf("Url is required for SSL operations")
 	}
@@ -64,17 +63,17 @@ func NewSSLManager(mainUrl string, desecToken string, certEmail string, cacheDir
 	if certEmail == "" {
 		return nil, fmt.Errorf("CertEmail is required for SSL operations")
 	}
+	err = ensureDirExists(certDir)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create cert directory: %w", err)
+	}
+
 	return &SSLManager{
 		domain:    u.Hostname(),
 		token:     desecToken,
-		cacheDir:  cacheDir,
-		certDir:   filepath.Join(cacheDir, "certs"),
+		certDir:   certDir,
 		certEmail: certEmail,
 	}, nil
-}
-
-func (sm *SSLManager) ipCachePath() string {
-	return filepath.Join(sm.cacheDir, "last_dns_ip")
 }
 
 func (sm *SSLManager) Update() error {
@@ -99,19 +98,9 @@ func (sm *SSLManager) syncDNS() error {
 		return err
 	}
 
-	path := sm.ipCachePath()
-	data, err := os.ReadFile(path)
-	if err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("failed to read IP cache file: %w", err)
-	}
-	cachedIP := string(data)
-
-	if localIP != cachedIP {
-		logrus.Info("DNS IP changed, updating...")
-		if err := sm.forceUpdateDNS(localIP); err != nil {
-			logrus.Warnf("Failed to update DNS: %v", err)
-			return err
-		}
+	logrus.Info("Updating DNS...")
+	if err := sm.updateDeSECDNS(localIP); err != nil {
+		return err
 	}
 	return nil
 }
@@ -164,14 +153,6 @@ func parseDomain(fullDomain string) (apex, subname string, err error) {
 	apex = strings.Join(parts[len(parts)-2:], ".")
 	subname = strings.Join(parts[:len(parts)-2], ".")
 	return apex, subname, nil
-}
-
-func (sm *SSLManager) forceUpdateDNS(localIP string) error {
-	if err := sm.updateDeSECDNS(localIP); err != nil {
-		return err
-	}
-	path := sm.ipCachePath()
-	return os.WriteFile(path, []byte(localIP), 0644)
 }
 
 func (sm *SSLManager) CertPaths() (certPath, keyPath string) {

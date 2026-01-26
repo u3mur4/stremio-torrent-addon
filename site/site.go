@@ -3,28 +3,24 @@ package site
 import (
 	"fmt"
 	"io"
-	"path/filepath"
 )
 
 type cachedSite struct {
 	site         Site
 	searchCache  *MemoryCache[[]TorrentInfo]
-	torrentCache *FileCache
+	torrentCache *MemoryCache[io.Reader]
 }
 
-func NewCachedSite(site Site, name string, baseCacheDir string) (Site, error) {
-	torrentsDir := filepath.Join(baseCacheDir, "torrents", name)
-
-	fileCache, err := NewFileCache(torrentsDir)
-	if err != nil {
-		return nil, err
-	}
-
+func NewCachedSite(site Site) Site {
 	return &cachedSite{
 		site:         site,
 		searchCache:  NewMemoryCache[[]TorrentInfo](),
-		torrentCache: fileCache,
-	}, nil
+		torrentCache: NewMemoryCache[io.Reader](),
+	}
+}
+
+func (s *cachedSite) Name() string {
+	return s.site.Name()
 }
 
 func (s *cachedSite) key(request SearchRequest) string {
@@ -37,8 +33,11 @@ func (s *cachedSite) Search(request SearchRequest) []TorrentInfo {
 	})
 }
 
-func (s *cachedSite) Download(id string) (io.Reader, error) {
-	return s.torrentCache.GetOrFetch(id, func() (io.Reader, error) {
-		return s.site.Download(id)
+func (s *cachedSite) Download(id string) (reader io.Reader, err error) {
+	// TODO: GetOrFetch should return error
+	reader = s.torrentCache.GetOrFetch(id, func() io.Reader {
+		reader, err = s.site.Download(id)
+		return reader
 	})
+	return reader, err
 }

@@ -29,6 +29,7 @@ type Downloader interface {
 }
 
 type Site interface {
+	Name() string
 	Searcher
 	Downloader
 }

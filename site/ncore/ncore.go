@@ -16,7 +16,7 @@ type NCoreSite struct {
 	downloadKey string
 }
 
-func New(username, password string, cacheDir string) site.Site {
+func New(username, password string) site.Site {
 	login := site.LoginConfig{
 		FormFields: url.Values{
 			"nev":             {username},
@@ -28,12 +28,16 @@ func New(username, password string, cacheDir string) site.Site {
 		LoginPath: "login.php",
 	}
 
-	session, err := site.NewSession("https://ncore.pro/", login, cacheDir)
+	session, err := site.NewSession("https://ncore.pro/", login)
 	if err != nil {
 		return nil
 	}
 
 	return &NCoreSite{session: session}
+}
+
+func (s *NCoreSite) Name() string {
+	return "ncore"
 }
 
 func (s *NCoreSite) Search(request site.SearchRequest) []site.TorrentInfo {

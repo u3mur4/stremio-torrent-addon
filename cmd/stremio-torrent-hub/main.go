@@ -32,8 +32,7 @@ func main() {
 			}
 
 			for _, siteConfig := range cfg.Sites {
-				if err := manager.AddSite(addon.SiteConfig{
-					Type:        siteConfig.Type,
+				if err := manager.AddSite(siteConfig.Type, addon.SiteConfig{
 					Username:    siteConfig.Username,
 					Password:    siteConfig.Password,
 					Languages:   siteConfig.Languages,

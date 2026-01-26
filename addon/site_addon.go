@@ -20,7 +20,6 @@ import (
 )
 
 type SiteConfig struct {
-	Type        string
 	Username    string
 	Password    string
 	Languages   []string
@@ -36,30 +35,27 @@ type SiteAddon struct {
 	baseURL       *url.URL
 }
 
-func NewSiteFromConfig(cfg SiteConfig, cacheDir string) (site.Site, error) {
-	switch cfg.Type {
+func NewSiteFromConfig(name string, cfg *SiteConfig) (site.Site, error) {
+	switch name {
 	case "ncore":
-		return ncore.New(cfg.Username, cfg.Password, cacheDir), nil
+		return ncore.New(cfg.Username, cfg.Password), nil
 	case "newinsane":
-		return newinsane.New(cfg.Username, cfg.Password, cacheDir), nil
+		return newinsane.New(cfg.Username, cfg.Password), nil
 	default:
-		return nil, fmt.Errorf("unknown site type: %s", cfg.Type)
+		return nil, fmt.Errorf("unknown site type: %s", name)
 	}
 }
 
 // NewSiteAddon creates a new SiteAddon instance
-func NewSiteAddon(siteConfig *SiteConfig, torrentServer *TorrentServer, baseURL *url.URL, cacheDir string) (*SiteAddon, error) {
+func NewSiteAddon(name string, siteConfig *SiteConfig, torrentServer *TorrentServer, baseURL *url.URL) (*SiteAddon, error) {
 	// Create site instance
-	s, err := NewSiteFromConfig(*siteConfig, cacheDir)
+	s, err := NewSiteFromConfig(name, siteConfig)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create site %s: %w", siteConfig.Type, err)
+		return nil, fmt.Errorf("failed to create site %s: %w", name, err)
 	}
 
 	// Wrap with caching
-	s, err = site.NewCachedSite(s, siteConfig.Type, cacheDir)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create cached site %s: %w", siteConfig.Type, err)
-	}
+	s = site.NewCachedSite(s)
 
 	return &SiteAddon{
 		site:          s,
@@ -91,14 +87,14 @@ type ManifestBehaviorHints struct {
 // Manifest returns the manifest for this site
 func (sa *SiteAddon) Manifest() (*Manifest, error) {
 	return &Manifest{
-		ID: fmt.Sprintf("torrent.%s", sa.config.Type),
+		ID: fmt.Sprintf("torrent.%s", sa.site.Name()),
 		BehaviorHints: ManifestBehaviorHints{
 			Adult:                 false,
 			Configurable:          false,
 			ConfigurationRequired: false,
 		},
 		Version:     "0.0.1",
-		Name:        sa.config.Type,
+		Name:        sa.site.Name(),
 		Description: "Proxy for any torrent site.",
 		Catalogue:   []string{},
 		Resources:   []string{"stream"},
@@ -153,7 +149,7 @@ func (sa *SiteAddon) Search(request site.SearchRequest) []Stream {
 // Torrent retrieves a torrent from the site
 func (sa *SiteAddon) Torrent(torrentID string, download bool) (*ts.Torrent, error) {
 	// TODO: support torrent server per-site
-	key := fmt.Sprintf("%s_%s", sa.config.Type, torrentID)
+	key := fmt.Sprintf("%s_%s", sa.site.Name(), torrentID)
 	if tr, err := sa.torrentServer.GetTorrent(key); err == nil {
 		return tr, nil
 	}
@@ -288,7 +284,7 @@ func (sa *SiteAddon) handlePlayGet() gin.HandlerFunc {
 
 		reader := getReader(file, sa.torrentServer.DownloadDir)
 
-		torrentKey := fmt.Sprintf("%s_%s", sa.config.Type, c.Param("torrent_id"))
+		torrentKey := fmt.Sprintf("%s_%s", sa.site.Name(), c.Param("torrent_id"))
 		sa.torrentServer.Prioritize(torrentKey)
 		defer sa.torrentServer.Deprioritize(torrentKey)
 

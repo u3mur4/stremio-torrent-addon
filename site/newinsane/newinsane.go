@@ -13,7 +13,7 @@ type NewInsaneSite struct {
 	session *site.Session
 }
 
-func New(username, password string, cacheDir string) site.Site {
+func New(username, password string) site.Site {
 	login := site.LoginConfig{
 		FormFields: url.Values{
 			"username":  {username},
@@ -23,12 +23,16 @@ func New(username, password string, cacheDir string) site.Site {
 		LoginPath: "login.php",
 	}
 
-	session, err := site.NewSession("https://newinsane.info/", login, cacheDir)
+	session, err := site.NewSession("https://newinsane.info/", login)
 	if err != nil {
 		return nil
 	}
 
 	return &NewInsaneSite{session: session}
+}
+
+func (s *NewInsaneSite) Name() string {
+	return "newinsane"
 }
 
 func (s *NewInsaneSite) Search(request site.SearchRequest) []site.TorrentInfo {

@@ -74,7 +74,7 @@ type AddonManager struct {
 
 // NewAddonManager creates a new AddonManager instance
 func NewAddonManager(downloadDir string, options AddonManagerOptions) (*AddonManager, error) {
-	server, err := NewTorrentServer(downloadDir, options.CacheDir)
+	server, err := NewTorrentServer(downloadDir, options.cacheDir())
 	if err != nil {
 		logrus.Fatalf("Failed to create torrent server: %v", err)
 		return nil, err
@@ -89,13 +89,14 @@ func NewAddonManager(downloadDir string, options AddonManagerOptions) (*AddonMan
 	}, nil
 }
 
-func (am *AddonManager) AddSite(siteConfig SiteConfig) error {
+func (am *AddonManager) AddSite(name string, siteConfig SiteConfig) error {
 	baseURL := am.options.baseURL()
-	addon, err := NewSiteAddon(&siteConfig, am.torrentServer, baseURL.JoinPath(siteConfig.Type), am.options.cacheDir())
+	addon, err := NewSiteAddon(name, &siteConfig, am.torrentServer, baseURL.JoinPath(name))
 	if err != nil {
 		return err
 	}
-	am.addons[siteConfig.Type] = addon
+	am.addons[name] = addon
+	am.config[name] = siteConfig
 	return nil
 }
 
@@ -120,7 +121,8 @@ func (am *AddonManager) Run() error {
 	gin.SetMode(gin.ReleaseMode)
 	addr := fmt.Sprintf(":%d", am.options.port())
 
-	sslManager, err := NewSSLManager(am.options.Url, am.options.DesecToken, am.options.CertEmail, am.options.CacheDir)
+	certDir := filepath.Join(am.options.cacheDir(), "certs")
+	sslManager, err := NewSSLManager(am.options.Url, am.options.DesecToken, am.options.CertEmail, certDir)
 	if err != nil {
 		logrus.WithError(err).Warn("Skipping SSL handling, falling back to HTTP")
 		logrus.WithFields(logrus.Fields{"port": am.options.port(), "mode": "HTTP"}).Info("Starting server")
@@ -147,12 +149,12 @@ func (am *AddonManager) handleTorrents() gin.HandlerFunc {
 		torrents := am.torrentServer.AllTorrents()
 
 		siteExpiration := make(map[string]time.Duration)
-		for _, siteConfig := range am.config {
+		for name, siteConfig := range am.config {
 			expiration := siteConfig.Expiration
 			if expiration == 0 {
 				expiration = 7 * 24 * time.Hour
 			}
-			siteExpiration[siteConfig.Type] = expiration
+			siteExpiration[name] = expiration
 		}
 
 		infos := createTorrentsView(torrents, siteExpiration, am.torrentServer.DownloadDir)
