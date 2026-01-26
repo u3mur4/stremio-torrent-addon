@@ -117,6 +117,7 @@ func (am *AddonManager) Router() *gin.Engine {
 
 	// Global torrents endpoint
 	engine.GET("/torrents", am.handleTorrents())
+	engine.GET("/torrents/ws", am.handleTorrentsWebSocket())
 
 	return engine
 }
@@ -176,20 +177,44 @@ func (am *AddonManager) runWithSSL(sslManager *SSLManager, addr string) error {
 // handleTorrents handles the global torrents endpoint
 func (am *AddonManager) handleTorrents() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		torrents := am.torrentServer.AllTorrents()
-
-		siteExpiration := make(map[string]time.Duration)
-		for name, siteConfig := range am.config {
-			expiration := siteConfig.Expiration
-			if expiration == 0 {
-				expiration = 7 * 24 * time.Hour
-			}
-			siteExpiration[name] = expiration
-		}
-
-		infos := createTorrentsView(torrents, siteExpiration, am.torrentServer.DownloadDir)
-
+		data := am.getTorrentsData()
 		c.Header("Content-Type", "text/html; charset=utf-8")
-		c.String(200, renderTorrentsHTML(infos))
+		c.String(200, renderTorrentsHTML(data))
+	}
+}
+
+// handleTorrentsWebSocket handles real-time torrent updates via WebSocket
+func (am *AddonManager) handleTorrentsWebSocket() gin.HandlerFunc {
+	return handleTorrentsWebSocket(am.getTorrentsData)
+}
+
+// getTorrentsData returns the current torrent data for both HTTP and WebSocket endpoints
+func (am *AddonManager) getTorrentsData() torrentsData {
+	torrents := am.torrentServer.AllTorrents()
+
+	siteExpiration := make(map[string]time.Duration)
+	for name, siteConfig := range am.config {
+		expiration := siteConfig.Expiration
+		if expiration == 0 {
+			expiration = 7 * 24 * time.Hour
+		}
+		siteExpiration[name] = expiration
+	}
+
+	infos := createTorrentsView(torrents, siteExpiration, am.torrentServer.DownloadDir)
+
+	// Calculate total speeds
+	var totalDownBytes, totalUpBytes int64
+	for _, tr := range torrents {
+		stats := tr.Stats()
+		totalDownBytes += stats.ConnStats.BytesReadUsefulData.Int64()
+		totalUpBytes += stats.BytesWrittenData.Int64()
+	}
+
+	return torrentsData{
+		Torrents:     infos,
+		TotalDown:    formatSpeed(totalDownBytes),
+		TotalUp:      formatSpeed(totalUpBytes),
+		TorrentCount: len(infos),
 	}
 }
