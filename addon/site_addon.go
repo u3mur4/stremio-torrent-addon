@@ -134,8 +134,9 @@ func (sa *SiteAddon) Search(request site.SearchRequest) []Stream {
 
 // Torrent retrieves a torrent from the site
 func (sa *SiteAddon) Torrent(torrentID string, download bool) (*ts.Torrent, error) {
-	key := Key{Site: sa.config.Type, ID: torrentID}
-	if tr, err := sa.torrentServer.GetTorrent(key.String()); err == nil {
+	// TODO: support torrent server per-site
+	key := fmt.Sprintf("%s_%s", sa.config.Type, torrentID)
+	if tr, err := sa.torrentServer.GetTorrent(key); err == nil {
 		return tr, nil
 	}
 
@@ -144,7 +145,7 @@ func (sa *SiteAddon) Torrent(torrentID string, download bool) (*ts.Torrent, erro
 		return nil, err
 	}
 
-	return sa.torrentServer.Add(key.String(), torrentReader)
+	return sa.torrentServer.Add(key, torrentReader)
 }
 
 // makePlayURL creates a play URL for streaming

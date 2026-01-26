@@ -16,14 +16,7 @@ type AddonManager struct {
 	config        *Config
 }
 
-type Key struct {
-	Site string
-	ID   string
-}
 
-func (k Key) String() string {
-	return fmt.Sprintf("%s_%s", k.Site, k.ID)
-}
 
 // NewAddonManager creates a new AddonManager instance
 func NewAddonManager(configPath string) (*AddonManager, error) {
