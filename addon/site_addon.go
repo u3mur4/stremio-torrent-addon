@@ -104,11 +104,22 @@ type Stream struct {
 func (sa *SiteAddon) Search(request api.SearchRequest) []Stream {
 	results := sa.site.Search(request)
 
+	allTorrents := sa.torrentServer.AllTorrents()
+	localIDs := make(map[string]bool)
+	for key := range allTorrents {
+		// key is in format site_id
+		parts := strings.SplitN(key, "_", 2)
+		if len(parts) == 2 && parts[0] == sa.site.Name() {
+			localIDs[parts[1]] = true
+		}
+	}
+
 	results = Rank(results, RankingRequest{
 		TargetSeason:         request.Season,
 		TargetEpisode:        request.Episode,
 		PreferredLanguages:   sa.config.Languages,
 		PreferredResolutions: sa.config.Resolutions,
+		LocalTorrentIDs:      localIDs,
 	})
 
 	streams := make([]Stream, 0, len(results))
@@ -125,7 +136,7 @@ func (sa *SiteAddon) Search(request api.SearchRequest) []Stream {
 		}
 		streams = append(streams, Stream{
 			URL:           url,
-			Title:         BuildDescriptionFromTorrent(result),
+			Title:         BuildDescriptionFromTorrent(result, localIDs[result.GetID()]),
 			BehaviorHints: StreamBehaviorHints{NotWebReady: true},
 		})
 	}

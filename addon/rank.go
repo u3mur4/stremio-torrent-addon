@@ -14,6 +14,7 @@ type RankingRequest struct {
 	TargetEpisode        int
 	PreferredLanguages   []string // Higher index = higher priority
 	PreferredResolutions []string // Higher index = higher priority
+	LocalTorrentIDs      map[string]bool
 }
 
 // Rank sorts torrents by relevance to the user's request.
@@ -86,6 +87,7 @@ func (r *ranker) rank(torrents []api.TorrentInfo) []api.TorrentInfo {
 // score represents a multi-dimensional ranking score.
 // Fields are ordered by importance for comparison.
 type score struct {
+	IsLocal         bool // Torrent is already downloaded or being downloaded
 	SeasonMatch     bool // Exact season match (highest priority)
 	EpisodeMatch    bool // Exact episode match
 	LanguageScore   int  // Language preference score
@@ -100,6 +102,9 @@ type score struct {
 //	 0 if s == other
 //	+1 if s > other
 func (s score) compare(other score) int {
+	if c := compareBool(s.IsLocal, other.IsLocal); c != 0 {
+		return c
+	}
 	if c := compareBool(s.SeasonMatch, other.SeasonMatch); c != 0 {
 		return c
 	}
@@ -135,6 +140,7 @@ func (r *ranker) score(t api.TorrentInfo) score {
 	seasons, episodes := t.GetSeasonAndEpisode()
 
 	return score{
+		IsLocal:         r.req.LocalTorrentIDs[t.GetID()],
 		SeasonMatch:     r.matchesSeason(seasons),
 		EpisodeMatch:    r.matchesEpisode(episodes),
 		LanguageScore:   r.languageScore(t.GetLanguages()),
