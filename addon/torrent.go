@@ -21,7 +21,7 @@ type TorrentServer struct {
 	mu             sync.Mutex
 }
 
-func newTorrentClientConfig(cacheDir, downloadsDir string, listenPort int, seed bool) *torrent.ClientConfig {
+func newTorrentClientConfig(downloadsDir string, listenPort int, seed bool) *torrent.ClientConfig {
 	config := torrent.NewDefaultClientConfig()
 	config.Seed = seed
 	config.DataDir = downloadsDir
@@ -40,7 +40,7 @@ func NewTorrentServer(downloadsDir, cacheDir string) (*TorrentServer, error) {
 		return nil, err
 	}
 
-	client, err := torrent.NewClient(newTorrentClientConfig(cacheDir, downloadsDir, 42069, true))
+	client, err := torrent.NewClient(newTorrentClientConfig(downloadsDir, 42069, true))
 	if err != nil {
 		return nil, err
 	}
@@ -121,13 +121,13 @@ func (s *TorrentServer) add(key string, torrentPath string, download bool) (*tor
 }
 
 func (s *TorrentServer) Delete(key string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
 	t, err := s.GetTorrent(key)
 	if err != nil {
 		return err
 	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
 	t.Drop()
 

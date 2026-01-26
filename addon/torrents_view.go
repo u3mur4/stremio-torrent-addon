@@ -43,7 +43,7 @@ func buildTorrentRow(key string, tr *ts.Torrent, siteExpiration map[string]time.
 	stats := tr.Stats()
 	uploaded := formatBytes(stats.BytesWrittenData.Int64())
 
-	// TODO: hack, remove key from addon
+	// TODO: format: sitename_torrentid, hack, remove key from addon
 	siteKey, _, _ := strings.Cut(key, "_")
 
 	timeUntilDeletion := formatTimeUntilDeletion(tr, siteExpiration[siteKey], downloadDir)
