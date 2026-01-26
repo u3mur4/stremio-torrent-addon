@@ -64,6 +64,21 @@ func (sm *SSLManager) ipCachePath() string {
 }
 
 func (sm *SSLManager) Update() error {
+	if err := sm.updateDNS(); err != nil {
+		return err
+	}
+
+	if !sm.certExistsAndValid() {
+		logrus.Info("Obtaining new certificate...")
+		if err := sm.ObtainCert(); err != nil {
+			return fmt.Errorf("failed to obtain certificate: %w", err)
+		}
+	}
+
+	return nil
+}
+
+func (sm *SSLManager) updateDNS() error {
 	localIP, err := GetLocalIP()
 	if err != nil {
 		logrus.Warnf("Failed to get local IP: %v", err)
@@ -81,20 +96,12 @@ func (sm *SSLManager) Update() error {
 			return err
 		}
 	}
-
-	if !sm.certExistsAndValid() {
-		logrus.Info("Obtaining new certificate...")
-		if err := sm.ObtainCert(); err != nil {
-			return fmt.Errorf("failed to obtain certificate: %w", err)
-		}
-	}
-
 	return nil
 }
 
 
 
-func (sm *SSLManager) updateDNS(ip string) error {
+func (sm *SSLManager) updateDeSECDNS(ip string) error {
 	logrus.Infof("Updating deSEC DNS record for %s to %s", sm.domain, ip)
 
 	// We assume domain is something like stremio.morix.dedyn.io
@@ -168,7 +175,7 @@ func (sm *SSLManager) updateDNS(ip string) error {
 }
 
 func (sm *SSLManager) UpdateDNS(localIP string) error {
-	if err := sm.updateDNS(localIP); err != nil {
+	if err := sm.updateDeSECDNS(localIP); err != nil {
 		return err
 	}
 	path := sm.ipCachePath()
