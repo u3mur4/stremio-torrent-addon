@@ -68,7 +68,7 @@ func (sm *SSLManager) Update() error {
 		return err
 	}
 
-	if !sm.certExistsAndValid() {
+	if !sm.CertExistsAndValid() {
 		logrus.Info("Obtaining new certificate...")
 		if err := sm.ObtainCert(); err != nil {
 			return fmt.Errorf("failed to obtain certificate: %w", err)
@@ -186,7 +186,7 @@ func (sm *SSLManager) CertPaths() (certPath, keyPath string) {
 	return filepath.Join(sm.certDir, "cert.crt"), filepath.Join(sm.certDir, "cert.key")
 }
 
-func (sm *SSLManager) certExistsAndValid() bool {
+func (sm *SSLManager) CertExistsAndValid() bool {
 	certPath, _ := sm.CertPaths()
 	content, err := os.ReadFile(certPath)
 	if err != nil {
@@ -315,7 +315,7 @@ func (sm *SSLManager) StartRenewalLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if !sm.certExistsAndValid() {
+			if !sm.CertExistsAndValid() {
 				if err := sm.ObtainCert(); err != nil {
 					logrus.Errorf("Certificate renewal failed for %s: %v", sm.domain, err)
 				}
