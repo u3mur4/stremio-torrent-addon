@@ -57,7 +57,6 @@ func NewTorrentServer(downloadsDir, cacheDir string) (*TorrentServer, error) {
 		store:          store,
 	}
 
-	server.LoadTorrents()
 	return server, nil
 }
 
