@@ -89,9 +89,9 @@ func NewAddonManager(downloadDir string, options AddonManagerOptions) (*AddonMan
 	}, nil
 }
 
-func (am *AddonManager) AddSite(name string, siteConfig SiteConfig) error {
+func (am *AddonManager) AddSite(name string, args map[string]interface{}, siteConfig SiteConfig) error {
 	baseURL := am.options.baseURL()
-	addon, err := NewSiteAddon(name, &siteConfig, am.torrentServer, baseURL.JoinPath(name))
+	addon, err := NewSiteAddon(name, args, &siteConfig, am.torrentServer, baseURL.JoinPath(name))
 	if err != nil {
 		return err
 	}

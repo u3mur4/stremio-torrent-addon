@@ -14,14 +14,11 @@ import (
 	ts "github.com/anacrolix/torrent"
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
+	"github.com/u3mur4/stremio-torrent-addon/site"
 	"github.com/u3mur4/stremio-torrent-addon/site/api"
-	"github.com/u3mur4/stremio-torrent-addon/site/ncore"
-	"github.com/u3mur4/stremio-torrent-addon/site/newinsane"
 )
 
 type SiteConfig struct {
-	Username    string
-	Password    string
 	Languages   []string
 	Resolutions []string
 	Expiration  time.Duration
@@ -35,21 +32,10 @@ type SiteAddon struct {
 	baseURL       *url.URL
 }
 
-func NewSiteFromConfig(name string, cfg *SiteConfig) (api.Site, error) {
-	switch name {
-	case "ncore":
-		return ncore.New(cfg.Username, cfg.Password)
-	case "newinsane":
-		return newinsane.New(cfg.Username, cfg.Password)
-	default:
-		return nil, fmt.Errorf("unknown site type: %s", name)
-	}
-}
-
 // NewSiteAddon creates a new SiteAddon instance
-func NewSiteAddon(name string, siteConfig *SiteConfig, torrentServer *TorrentServer, baseURL *url.URL) (*SiteAddon, error) {
+func NewSiteAddon(name string, args map[string]interface{}, siteConfig *SiteConfig, torrentServer *TorrentServer, baseURL *url.URL) (*SiteAddon, error) {
 	// Create site instance
-	s, err := NewSiteFromConfig(name, siteConfig)
+	s, err := site.New(name, args)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create site %s: %w", name, err)
 	}

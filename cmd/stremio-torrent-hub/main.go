@@ -32,9 +32,12 @@ func main() {
 			}
 
 			for _, siteConfig := range cfg.Sites {
-				if err := manager.AddSite(siteConfig.Type, addon.SiteConfig{
-					Username:    siteConfig.Username,
-					Password:    siteConfig.Password,
+				// TODO: handle other params at site args also
+				args := map[string]interface{}{
+					"username": siteConfig.Username,
+					"password": siteConfig.Password,
+				}
+				if err := manager.AddSite(siteConfig.Type, args, addon.SiteConfig{
 					Languages:   siteConfig.Languages,
 					Resolutions: siteConfig.Resolutions,
 					Expiration:  siteConfig.Expiration,
