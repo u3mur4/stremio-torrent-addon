@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-acme/lego/v4/challenge"
 	"github.com/sirupsen/logrus"
 )
 
@@ -72,7 +71,7 @@ type AddonManager struct {
 	baseURL       *url.URL
 	port          int
 	cacheDir      string
-	desecManager  *DesecManager
+	desecToken    string
 }
 
 // NewAddonManager creates a new AddonManager instance
@@ -92,7 +91,7 @@ func NewAddonManager(downloadDir string, options AddonManagerOptions) (*AddonMan
 		baseURL:       options.baseURL(),
 		port:          options.port(),
 		cacheDir:      options.cacheDir(),
-		desecManager:  NewDesecManager(options.DesecToken, options.baseURL().Hostname()),
+		desecToken:    options.DesecToken,
 	}, nil
 }
 
@@ -127,29 +126,7 @@ func (am *AddonManager) Run() error {
 	gin.SetMode(gin.ReleaseMode)
 	addr := fmt.Sprintf(":%d", am.port)
 
-	var email string
-	if am.desecManager != nil {
-		if err := am.desecManager.SyncDNS(); err != nil {
-			logrus.WithError(err).Warn("Failed to sync DNS")
-		}
-		var err error
-		email, err = am.desecManager.AccountEmail()
-		if err != nil {
-			logrus.WithError(err).Warn("Failed to fetch deSEC account email")
-		}
-	}
-
-	certDir := filepath.Join(am.cacheDir, "certs")
-	var dnsProvider challenge.Provider
-	if am.desecManager != nil {
-		var err error
-		dnsProvider, err = am.desecManager.SetupDNSProvider()
-		if err != nil {
-			logrus.WithError(err).Warn("Failed to setup DNS provider")
-		}
-	}
-
-	sslManager, err := NewSSLManager(am.baseURL, dnsProvider, email, certDir)
+	sslManager, err := am.initSSLManager()
 	if err != nil {
 		logrus.WithError(err).Warn("Skipping SSL handling, falling back to HTTP")
 		logrus.WithFields(logrus.Fields{"port": am.port, "mode": "HTTP"}).Info("Starting server")
@@ -157,6 +134,32 @@ func (am *AddonManager) Run() error {
 	}
 
 	return am.runWithSSL(sslManager, addr)
+}
+
+// initSSLManager initializes the SSL configuration and DNS updates
+func (am *AddonManager) initSSLManager() (*SSLManager, error) {
+	if am.desecToken == "" {
+		return nil, fmt.Errorf("deSEC token not provided")
+	}
+
+	desec := NewDesecManager(am.desecToken, am.baseURL.Hostname())
+
+	if err := desec.SyncDNS(); err != nil {
+		logrus.WithError(err).Warn("Failed to sync DNS")
+	}
+
+	email, err := desec.AccountEmail()
+	if err != nil {
+		logrus.WithError(err).Warn("Failed to fetch deSEC account email")
+	}
+
+	dnsProvider, err := desec.SetupDNSProvider()
+	if err != nil {
+		return nil, fmt.Errorf("failed to setup DNS provider: %w", err)
+	}
+
+	certDir := filepath.Join(am.cacheDir, "certs")
+	return NewSSLManager(am.baseURL, dnsProvider, email, certDir)
 }
 
 // runWithSSL starts the server with SSL configuration
