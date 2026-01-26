@@ -64,7 +64,7 @@ func (sm *SSLManager) ipCachePath() string {
 }
 
 func (sm *SSLManager) Update() error {
-	if err := sm.updateDNS(); err != nil {
+	if err := sm.syncDNS(); err != nil {
 		return err
 	}
 
@@ -78,7 +78,7 @@ func (sm *SSLManager) Update() error {
 	return nil
 }
 
-func (sm *SSLManager) updateDNS() error {
+func (sm *SSLManager) syncDNS() error {
 	localIP, err := GetLocalIP()
 	if err != nil {
 		logrus.Warnf("Failed to get local IP: %v", err)
@@ -91,7 +91,7 @@ func (sm *SSLManager) updateDNS() error {
 
 	if localIP != cachedIP {
 		logrus.Info("DNS IP changed, updating...")
-		if err := sm.UpdateDNS(localIP); err != nil {
+		if err := sm.forceUpdateDNS(localIP); err != nil {
 			logrus.Warnf("Failed to update DNS: %v", err)
 			return err
 		}
@@ -174,7 +174,7 @@ func (sm *SSLManager) updateDeSECDNS(ip string) error {
 	return nil
 }
 
-func (sm *SSLManager) UpdateDNS(localIP string) error {
+func (sm *SSLManager) forceUpdateDNS(localIP string) error {
 	if err := sm.updateDeSECDNS(localIP); err != nil {
 		return err
 	}
