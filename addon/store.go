@@ -76,7 +76,7 @@ func (s *fileStore) List() map[string]string {
 	keys := make(map[string]string, len(files))
 	for _, file := range files {
 		if !file.IsDir() && strings.HasSuffix(file.Name(), ".torrent") {
-			keys[s.pathToKey(file.Name())] = file.Name()
+			keys[s.pathToKey(file.Name())] = s.keyToPath(strings.TrimSuffix(file.Name(), ".torrent"))
 		}
 	}
 

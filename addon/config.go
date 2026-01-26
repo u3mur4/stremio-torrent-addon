@@ -42,7 +42,6 @@ type Config struct {
 	Url string `yaml:"url"`
 
 	DownloadDir string `yaml:"downloads_dir"`
-	TorrentsDir string `yaml:"torrents_dir"`
 	CacheDir    string `yaml:"cache_dir"`
 
 	LogLevel string `yaml:"log_level"`
@@ -91,14 +90,6 @@ func (c *Config) ApplyDefaults() {
 	err := ensureDirExists(c.CacheDir)
 	if err != nil {
 		logrus.WithError(err).Fatal("Failed to create cache directory")
-	}
-
-	if c.TorrentsDir == "" {
-		c.TorrentsDir = filepath.Join(c.CacheDir, "torrents")
-	}
-	err = ensureDirExists(c.TorrentsDir)
-	if err != nil {
-		logrus.WithError(err).Fatal("Failed to create torrents directory")
 	}
 
 	if c.DownloadDir == "" {

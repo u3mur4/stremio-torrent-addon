@@ -20,10 +20,12 @@ type TorrentServer struct {
 	mu             sync.Mutex
 }
 
-func newTorrentClientConfig(cacheDir string, listenPort int, seed bool) *torrent.ClientConfig {
+func newTorrentClientConfig(cacheDir, downloadsDir string, listenPort int, seed bool) *torrent.ClientConfig {
 	config := torrent.NewDefaultClientConfig()
 	config.Seed = seed
-	config.DataDir = filepath.Join(cacheDir, "state")
+	config.DataDir = downloadsDir
+	// TODO: research if I can place .torrent.db* in cacheDir/state and keep data in downloadsDir
+	// config.DefaultStorage = storage.NewFile(filepath.Join(cacheDir, "state"))
 	config.ListenPort = listenPort
 	config.NoDHT = true
 	config.DisableWebseeds = true
@@ -31,13 +33,13 @@ func newTorrentClientConfig(cacheDir string, listenPort int, seed bool) *torrent
 	return config
 }
 
-func NewTorrentServer(downloadsDir, torrentsDir, cacheDir string) (*TorrentServer, error) {
+func NewTorrentServer(downloadsDir, cacheDir string) (*TorrentServer, error) {
 	err := ensureDirExists(downloadsDir)
 	if err != nil {
 		return nil, err
 	}
 
-	client, err := torrent.NewClient(newTorrentClientConfig(cacheDir, 42069, true))
+	client, err := torrent.NewClient(newTorrentClientConfig(cacheDir, downloadsDir, 42069, true))
 	if err != nil {
 		return nil, err
 	}
