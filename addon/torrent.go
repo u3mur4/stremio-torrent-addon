@@ -5,17 +5,35 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/anacrolix/torrent"
 	"github.com/sirupsen/logrus"
 )
 
+type TorrentKey struct {
+	Site string
+	ID   string
+}
+
+func (tk TorrentKey) String() string {
+	return fmt.Sprintf("%s_%s", tk.Site, tk.ID)
+}
+
+func ParseTorrentKey(s string) (TorrentKey, error) {
+	parts := strings.SplitN(s, "_", 2)
+	if len(parts) != 2 {
+		return TorrentKey{}, fmt.Errorf("invalid torrent key: %s", s)
+	}
+	return TorrentKey{Site: parts[0], ID: parts[1]}, nil
+}
+
 type TorrentServer struct {
 	client         *torrent.Client
-	TorrentsCache  map[string]*torrent.Torrent
-	PausedTorrents map[string]int
-	ActiveStreams  map[string]int
+	TorrentsCache  map[TorrentKey]*torrent.Torrent
+	PausedTorrents map[TorrentKey]int
+	ActiveStreams  map[TorrentKey]int
 	DownloadDir    string
 	store          Store
 	mu             sync.Mutex
@@ -52,9 +70,9 @@ func NewTorrentServer(downloadsDir, cacheDir string) (*TorrentServer, error) {
 
 	server := &TorrentServer{
 		client:         client,
-		TorrentsCache:  map[string]*torrent.Torrent{},
-		PausedTorrents: map[string]int{},
-		ActiveStreams:  map[string]int{},
+		TorrentsCache:  map[TorrentKey]*torrent.Torrent{},
+		PausedTorrents: map[TorrentKey]int{},
+		ActiveStreams:  map[TorrentKey]int{},
 		DownloadDir:    downloadsDir,
 		store:          store,
 	}
@@ -62,7 +80,7 @@ func NewTorrentServer(downloadsDir, cacheDir string) (*TorrentServer, error) {
 	return server, nil
 }
 
-func (s *TorrentServer) GetTorrent(key string) (*torrent.Torrent, error) {
+func (s *TorrentServer) GetTorrent(key TorrentKey) (*torrent.Torrent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -73,12 +91,12 @@ func (s *TorrentServer) GetTorrent(key string) (*torrent.Torrent, error) {
 	return nil, fmt.Errorf("torrent %s not found", key)
 }
 
-func (s *TorrentServer) AllTorrents() map[string]*torrent.Torrent {
+func (s *TorrentServer) AllTorrents() map[TorrentKey]*torrent.Torrent {
 	return s.TorrentsCache
 }
 
 // Info returns torrent info without downloading data
-func (s *TorrentServer) Info(key string, data io.Reader) (*torrent.Torrent, error) {
+func (s *TorrentServer) Info(key TorrentKey, data io.Reader) (*torrent.Torrent, error) {
 	tmpFile, err := os.CreateTemp("", "*.torrent")
 	if err != nil {
 		return nil, err
@@ -95,8 +113,8 @@ func (s *TorrentServer) Info(key string, data io.Reader) (*torrent.Torrent, erro
 }
 
 // Add adds torrent and downloads it
-func (s *TorrentServer) Add(key string, data io.Reader) (*torrent.Torrent, error) {
-	torrentPath, err := s.store.Save(key, data)
+func (s *TorrentServer) Add(key TorrentKey, data io.Reader) (*torrent.Torrent, error) {
+	torrentPath, err := s.store.Save(key.String(), data)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +122,7 @@ func (s *TorrentServer) Add(key string, data io.Reader) (*torrent.Torrent, error
 	return s.add(key, torrentPath, true)
 }
 
-func (s *TorrentServer) add(key string, torrentPath string, download bool) (*torrent.Torrent, error) {
+func (s *TorrentServer) add(key TorrentKey, torrentPath string, download bool) (*torrent.Torrent, error) {
 	tr, err := s.client.AddTorrentFromFile(torrentPath)
 	if err != nil {
 		return nil, err
@@ -120,7 +138,7 @@ func (s *TorrentServer) add(key string, torrentPath string, download bool) (*tor
 	return tr, nil
 }
 
-func (s *TorrentServer) Delete(key string) error {
+func (s *TorrentServer) Delete(key TorrentKey) error {
 	t, err := s.GetTorrent(key)
 	if err != nil {
 		return err
@@ -131,7 +149,7 @@ func (s *TorrentServer) Delete(key string) error {
 
 	t.Drop()
 
-	err = s.store.Delete(key)
+	err = s.store.Delete(key.String())
 	if err != nil {
 		return err
 	}
@@ -214,13 +232,18 @@ func (s *TorrentServer) DeleteOldTorrentWithData() error {
 }
 
 func (s *TorrentServer) LoadTorrents() error {
-	for key, torrentPath := range s.store.List() {
+	for keyStr, torrentPath := range s.store.List() {
+		key, err := ParseTorrentKey(keyStr)
+		if err != nil {
+			logrus.WithError(err).WithField("key", keyStr).Warn("skipping invalid torrent key in store")
+			continue
+		}
 		s.add(key, torrentPath, true)
 	}
 	return nil
 }
 
-func (s *TorrentServer) Prioritize(key string) {
+func (s *TorrentServer) Prioritize(key TorrentKey) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -228,7 +251,7 @@ func (s *TorrentServer) Prioritize(key string) {
 	s.syncTorrentsState()
 }
 
-func (s *TorrentServer) Deprioritize(key string) {
+func (s *TorrentServer) Deprioritize(key TorrentKey) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 

@@ -107,10 +107,8 @@ func (sa *SiteAddon) Search(request api.SearchRequest) []Stream {
 	allTorrents := sa.torrentServer.AllTorrents()
 	localIDs := make(map[string]bool)
 	for key := range allTorrents {
-		// key is in format site_id
-		parts := strings.SplitN(key, "_", 2)
-		if len(parts) == 2 && parts[0] == sa.site.Name() {
-			localIDs[parts[1]] = true
+		if key.Site == sa.site.Name() {
+			localIDs[key.ID] = true
 		}
 	}
 
@@ -146,7 +144,7 @@ func (sa *SiteAddon) Search(request api.SearchRequest) []Stream {
 // Torrent retrieves a torrent from the site
 func (sa *SiteAddon) Torrent(torrentID string, download bool) (*ts.Torrent, error) {
 	// TODO: support torrent server per-site
-	key := fmt.Sprintf("%s_%s", sa.site.Name(), torrentID)
+	key := TorrentKey{Site: sa.site.Name(), ID: torrentID}
 	if tr, err := sa.torrentServer.GetTorrent(key); err == nil {
 		return tr, nil
 	}
@@ -281,7 +279,7 @@ func (sa *SiteAddon) handlePlayGet() gin.HandlerFunc {
 
 		reader := getReader(file, sa.torrentServer.DownloadDir)
 
-		torrentKey := fmt.Sprintf("%s_%s", sa.site.Name(), c.Param("torrent_id"))
+		torrentKey := TorrentKey{Site: sa.site.Name(), ID: c.Param("torrent_id")}
 		sa.torrentServer.Prioritize(torrentKey)
 		defer sa.torrentServer.Deprioritize(torrentKey)
 

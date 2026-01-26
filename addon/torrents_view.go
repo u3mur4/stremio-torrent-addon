@@ -39,7 +39,7 @@ type torrentsData struct {
 	TorrentCount int          `json:"torrentCount"`
 }
 
-func createTorrentsView(torrents map[string]*ts.Torrent, siteExpiration map[string]time.Duration, downloadDir string) []torrentRow {
+func createTorrentsView(torrents map[TorrentKey]*ts.Torrent, siteExpiration map[string]time.Duration, downloadDir string) []torrentRow {
 	infos := make([]torrentRow, 0, len(torrents))
 	for key, tr := range torrents {
 		infos = append(infos, buildTorrentRow(key, tr, siteExpiration, downloadDir))
@@ -47,7 +47,7 @@ func createTorrentsView(torrents map[string]*ts.Torrent, siteExpiration map[stri
 	return infos
 }
 
-func buildTorrentRow(key string, tr *ts.Torrent, siteExpiration map[string]time.Duration, downloadDir string) torrentRow {
+func buildTorrentRow(key TorrentKey, tr *ts.Torrent, siteExpiration map[string]time.Duration, downloadDir string) torrentRow {
 	name := tr.Name()
 
 	var sizeBytes int64
@@ -78,10 +78,7 @@ func buildTorrentRow(key string, tr *ts.Torrent, siteExpiration map[string]time.
 	// Calculate ETA
 	eta := calculateETA(tr)
 
-	// TODO: format: sitename_torrentid, hack, remove key from addon
-	siteKey, _, _ := strings.Cut(key, "_")
-
-	timeUntilDeletion := formatTimeUntilDeletion(tr, siteExpiration[siteKey], downloadDir)
+	timeUntilDeletion := formatTimeUntilDeletion(tr, siteExpiration[key.Site], downloadDir)
 
 	return torrentRow{
 		Name:              name,
