@@ -25,6 +25,17 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
+const (
+	// DNS provider configuration
+	DesecTTL                = "3600"
+	DesecPropagationTimeout = 5 * time.Minute
+	DesecPollingInterval    = 10 * time.Second
+
+	// Certificate configuration
+	CertKeyType = certcrypto.RSA2048
+	CertBundle  = true
+)
+
 type SSLManager struct {
 	domain    string
 	token     string
@@ -187,70 +198,84 @@ func (sm *SSLManager) CertExistsAndValid() bool {
 	return true
 }
 
-func (sm *SSLManager) obtainCert() (*certificate.Resource, error) {
-	logrus.Infof("Obtaining certificate for %s", sm.domain)
-
-	// Set environment variables for lego's desec provider
-	os.Setenv("DESEC_TOKEN", sm.token)
-	os.Setenv("DESEC_TTL", "3600")
-	os.Setenv("DESEC_PROPAGATION_TIMEOUT", "300")
-	os.Setenv("DESEC_POLLING_INTERVAL", "15")
-
-	// Create a user. New accounts need an email and private key
+func (sm *SSLManager) createACMEUser() (*MyUser, error) {
 	privateKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to generate private key: %w", err)
 	}
 
-	myUser := MyUser{
+	return &MyUser{
 		Email: sm.certEmail,
 		key:   privateKey,
-	}
+	}, nil
+}
 
-	config := lego.NewConfig(&myUser)
-
-	// This CA URL is configured for a specific user, such as a production-ready CA.
-	// You can also use the Let's Encrypt Staging URL for development:
-	// config.CADirURL = "https://acme-staging-v02.api.letsencrypt.org/directory"
+func (sm *SSLManager) createLegoConfig(user *MyUser) *lego.Config {
+	config := lego.NewConfig(user)
 	config.CADirURL = lego.LEDirectoryProduction
-	config.Certificate.KeyType = certcrypto.RSA2048
+	config.Certificate.KeyType = CertKeyType
+	return config
+}
 
-	// A client facilitates communication with the CA server.
-	client, err := lego.NewClient(config)
-	if err != nil {
-		return nil, err
-	}
-
-	// Set up deSEC provider
+func (sm *SSLManager) setupDNSProvider() (*legodesec.DNSProvider, error) {
 	desecConfig := legodesec.NewDefaultConfig()
 	desecConfig.Token = sm.token
-	desecConfig.PropagationTimeout = 5 * time.Minute
-	desecConfig.PollingInterval = 10 * time.Second
+	desecConfig.PropagationTimeout = DesecPropagationTimeout
+	desecConfig.PollingInterval = DesecPollingInterval
 
 	provider, err := legodesec.NewDNSProviderConfig(desecConfig)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to create deSEC DNS provider: %w", err)
 	}
 
-	err = client.Challenge.SetDNS01Provider(provider) // Use default resolvers
-	if err != nil {
-		return nil, err
-	}
+	return provider, nil
+}
 
-	// New users will need to register
+func (sm *SSLManager) registerUser(client *lego.Client, user *MyUser) error {
 	reg, err := client.Registration.Register(registration.RegisterOptions{TermsOfServiceAgreed: true})
 	if err != nil {
+		return fmt.Errorf("failed to register ACME user: %w", err)
+	}
+	user.Registration = reg
+	return nil
+}
+
+func (sm *SSLManager) obtainCert() (*certificate.Resource, error) {
+	logrus.Infof("Obtaining certificate for %s", sm.domain)
+
+	user, err := sm.createACMEUser()
+	if err != nil {
 		return nil, err
 	}
-	myUser.Registration = reg
+
+	config := sm.createLegoConfig(user)
+
+	client, err := lego.NewClient(config)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create lego client: %w", err)
+	}
+
+	provider, err := sm.setupDNSProvider()
+	if err != nil {
+		return nil, err
+	}
+
+	if err := client.Challenge.SetDNS01Provider(provider); err != nil {
+		return nil, fmt.Errorf("failed to set DNS provider: %w", err)
+	}
+
+	if err := sm.registerUser(client, user); err != nil {
+		return nil, err
+	}
 
 	request := certificate.ObtainRequest{
 		Domains: []string{sm.domain},
-		Bundle:  true,
+		Bundle:  CertBundle,
 	}
+
 	certificates, err := client.Certificate.Obtain(request)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to obtain certificate: %w", err)
 	}
 
 	return certificates, nil
