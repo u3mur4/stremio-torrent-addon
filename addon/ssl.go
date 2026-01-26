@@ -49,13 +49,25 @@ type SSLManager struct {
 	certEmail string
 }
 
-func NewSSLManager(mainUrl string, desecToken string, certEmail string, certDir string) (*SSLManager, error) {
-	if mainUrl == "" {
-		return nil, fmt.Errorf("Url is required for SSL operations")
+func NewSSLManager(baseURL *url.URL, desecToken string, certEmail string, certDir string) (*SSLManager, error) {
+	if baseURL == nil {
+		return nil, fmt.Errorf("baseURL is required for SSL operations")
 	}
-	u, err := url.Parse(mainUrl)
-	if err != nil {
-		return nil, fmt.Errorf("invalid Url: %w", err)
+	if baseURL.Scheme != "https" {
+		return nil, fmt.Errorf("baseURL must use HTTPS scheme")
+	}
+	domain := baseURL.Hostname()
+	if domain == "" {
+		return nil, fmt.Errorf("domain is required for SSL operations")
+	}
+	if domain == "localhost" {
+		return nil, fmt.Errorf("domain is required for SSL operations")
+	}
+	if net.ParseIP(domain) != nil {
+		return nil, fmt.Errorf("domain is required for SSL operations")
+	}
+	if len(strings.Split(domain, ".")) < 2 {
+		return nil, fmt.Errorf("domain must have at least two parts")
 	}
 	if desecToken == "" {
 		return nil, fmt.Errorf("DesecToken is required for SSL operations")
@@ -63,13 +75,13 @@ func NewSSLManager(mainUrl string, desecToken string, certEmail string, certDir 
 	if certEmail == "" {
 		return nil, fmt.Errorf("CertEmail is required for SSL operations")
 	}
-	err = ensureDirExists(certDir)
+	err := ensureDirExists(certDir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create cert directory: %w", err)
 	}
 
 	return &SSLManager{
-		domain:    u.Hostname(),
+		domain:    domain,
 		token:     desecToken,
 		certDir:   certDir,
 		certEmail: certEmail,

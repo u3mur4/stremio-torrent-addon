@@ -68,14 +68,6 @@ func (c *Config) ApplyDefaults() {
 	defaultResolutions := []string{"1080p"}
 	defaultExpiration := 168 * time.Hour // 1 week
 
-	if c.Url == "" {
-		logrus.Fatal("URL is not set")
-	}
-
-	if c.Port == 0 {
-		c.Port = 8443
-	}
-
 	if c.DownloadDir == "" {
 		logrus.Fatal("Download directory is not set")
 	}

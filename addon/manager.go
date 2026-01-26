@@ -130,7 +130,7 @@ func (am *AddonManager) Run() error {
 	addr := fmt.Sprintf(":%d", am.port)
 
 	certDir := filepath.Join(am.cacheDir, "certs")
-	sslManager, err := NewSSLManager(am.baseURL.String(), am.desecToken, am.desecEmail, certDir)
+	sslManager, err := NewSSLManager(am.baseURL, am.desecToken, am.desecEmail, certDir)
 	if err != nil {
 		logrus.WithError(err).Warn("Skipping SSL handling, falling back to HTTP")
 		logrus.WithFields(logrus.Fields{"port": am.port, "mode": "HTTP"}).Info("Starting server")
