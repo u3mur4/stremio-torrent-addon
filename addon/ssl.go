@@ -37,15 +37,18 @@ type SSLManager struct {
 }
 
 func NewSSLManager(mainUrl string, desecToken string, certEmail string, cacheDir string) (*SSLManager, error) {
-	if desecToken == "" {
-		return nil, fmt.Errorf("DesecToken is required for SSL operations")
-	}
 	if mainUrl == "" {
 		return nil, fmt.Errorf("Url is required for SSL operations")
 	}
 	u, err := url.Parse(mainUrl)
 	if err != nil {
 		return nil, fmt.Errorf("invalid Url: %w", err)
+	}
+	if desecToken == "" {
+		return nil, fmt.Errorf("DesecToken is required for SSL operations")
+	}
+	if certEmail == "" {
+		return nil, fmt.Errorf("CertEmail is required for SSL operations")
 	}
 	return &SSLManager{
 		domain:    u.Hostname(),
@@ -63,7 +66,11 @@ func (sm *SSLManager) Update() error {
 		return err
 	}
 
-	if sm.NeedsDNSUpdate(localIP) {
+	path := filepath.Join(sm.cacheDir, "last_dns_ip")
+	data, _ := os.ReadFile(path)
+	cachedIP := string(data)
+
+	if localIP != cachedIP {
 		logrus.Info("DNS IP changed, updating...")
 		if err := sm.UpdateDNS(localIP); err != nil {
 			logrus.Warnf("Failed to update DNS: %v", err)
@@ -71,7 +78,7 @@ func (sm *SSLManager) Update() error {
 		}
 	}
 
-	if sm.NeedsCert() {
+	if !sm.certExistsAndValid() {
 		logrus.Info("Obtaining new certificate...")
 		if err := sm.ObtainCert(); err != nil {
 			return fmt.Errorf("failed to obtain certificate: %w", err)
@@ -81,10 +88,7 @@ func (sm *SSLManager) Update() error {
 	return nil
 }
 
-func (sm *SSLManager) NeedsDNSUpdate(localIP string) bool {
-	cachedIP := sm.readDNSIP()
-	return localIP != cachedIP
-}
+
 
 func (sm *SSLManager) updateDNS(ip string) error {
 	logrus.Infof("Updating deSEC DNS record for %s to %s", sm.domain, ip)
@@ -163,7 +167,8 @@ func (sm *SSLManager) UpdateDNS(localIP string) error {
 	if err := sm.updateDNS(localIP); err != nil {
 		return err
 	}
-	return sm.cacheDNSIP(localIP)
+	path := filepath.Join(sm.cacheDir, "last_dns_ip")
+	return os.WriteFile(path, []byte(localIP), 0644)
 }
 
 func (sm *SSLManager) CertPaths() (certPath, keyPath string) {
@@ -199,9 +204,7 @@ func (sm *SSLManager) certExistsAndValid() bool {
 	return true
 }
 
-func (sm *SSLManager) NeedsCert() bool {
-	return !sm.certExistsAndValid()
-}
+
 
 func (sm *SSLManager) obtainCert() (*certificate.Resource, error) {
 	logrus.Infof("Obtaining certificate for %s", sm.domain)
@@ -272,9 +275,15 @@ func (sm *SSLManager) obtainCert() (*certificate.Resource, error) {
 	return certificates, nil
 }
 
-func (sm *SSLManager) saveCerts(certs *certificate.Resource) error {
+
+
+func (sm *SSLManager) ObtainCert() error {
+	certs, err := sm.obtainCert()
+	if err != nil {
+		return err
+	}
 	certPath, keyPath := sm.CertPaths()
-	err := os.MkdirAll(filepath.Dir(certPath), 0755)
+	err = os.MkdirAll(filepath.Dir(certPath), 0755)
 	if err != nil {
 		return err
 	}
@@ -287,14 +296,6 @@ func (sm *SSLManager) saveCerts(certs *certificate.Resource) error {
 	return os.WriteFile(keyPath, certs.PrivateKey, 0600)
 }
 
-func (sm *SSLManager) ObtainCert() error {
-	certs, err := sm.obtainCert()
-	if err != nil {
-		return err
-	}
-	return sm.saveCerts(certs)
-}
-
 func (sm *SSLManager) StartRenewalLoop(ctx context.Context) {
 	ticker := time.NewTicker(24 * time.Hour)
 	defer ticker.Stop()
@@ -303,7 +304,7 @@ func (sm *SSLManager) StartRenewalLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if sm.NeedsCert() {
+			if !sm.certExistsAndValid() {
 				if err := sm.ObtainCert(); err != nil {
 					logrus.Errorf("Certificate renewal failed for %s: %v", sm.domain, err)
 				}
@@ -346,16 +347,6 @@ func GetLocalIP() (string, error) {
 	return "", fmt.Errorf("no local IP address found")
 }
 
-func (sm *SSLManager) readDNSIP() string {
-	path := filepath.Join(sm.cacheDir, "last_dns_ip")
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	return string(data)
-}
 
-func (sm *SSLManager) cacheDNSIP(ip string) error {
-	path := filepath.Join(sm.cacheDir, "last_dns_ip")
-	return os.WriteFile(path, []byte(ip), 0644)
-}
+
+
