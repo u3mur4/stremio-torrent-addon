@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/u3mur4/stremio-torrent-addon/site"
+	"github.com/u3mur4/stremio-torrent-addon/site/api"
 )
 
 type DescriptionBuilder struct {
@@ -93,7 +93,7 @@ func (b *DescriptionBuilder) String() string {
 	return b.b.String()
 }
 
-func BuildDescriptionFromTorrent(torrent site.TorrentInfo) string {
+func BuildDescriptionFromTorrent(torrent api.TorrentInfo) string {
 	b := NewDescriptionBuilder()
 	b.Title(torrent.GetReleaseName()).NewLine()
 	b.Size(int64(torrent.GetSize())).Pipe()

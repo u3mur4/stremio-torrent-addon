@@ -1,4 +1,4 @@
-package site
+package api
 
 import (
 	"fmt"

@@ -14,7 +14,7 @@ import (
 	ts "github.com/anacrolix/torrent"
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
-	"github.com/u3mur4/stremio-torrent-addon/site"
+	"github.com/u3mur4/stremio-torrent-addon/site/api"
 	"github.com/u3mur4/stremio-torrent-addon/site/ncore"
 	"github.com/u3mur4/stremio-torrent-addon/site/newinsane"
 )
@@ -29,18 +29,18 @@ type SiteConfig struct {
 
 // SiteAddon handles addon functionality for a single site
 type SiteAddon struct {
-	site          site.Site
+	site          api.Site
 	torrentServer *TorrentServer
 	config        *SiteConfig
 	baseURL       *url.URL
 }
 
-func NewSiteFromConfig(name string, cfg *SiteConfig) (site.Site, error) {
+func NewSiteFromConfig(name string, cfg *SiteConfig) (api.Site, error) {
 	switch name {
 	case "ncore":
-		return ncore.New(cfg.Username, cfg.Password), nil
+		return ncore.New(cfg.Username, cfg.Password)
 	case "newinsane":
-		return newinsane.New(cfg.Username, cfg.Password), nil
+		return newinsane.New(cfg.Username, cfg.Password)
 	default:
 		return nil, fmt.Errorf("unknown site type: %s", name)
 	}
@@ -55,7 +55,7 @@ func NewSiteAddon(name string, siteConfig *SiteConfig, torrentServer *TorrentSer
 	}
 
 	// Wrap with caching
-	s = site.NewCachedSite(s)
+	s = api.NewCachedSite(s)
 
 	return &SiteAddon{
 		site:          s,
@@ -115,7 +115,7 @@ type Stream struct {
 }
 
 // Search performs a search on the site
-func (sa *SiteAddon) Search(request site.SearchRequest) []Stream {
+func (sa *SiteAddon) Search(request api.SearchRequest) []Stream {
 	results := sa.site.Search(request)
 
 	results = Rank(results, RankingRequest{
@@ -219,7 +219,7 @@ func parseStreamID(id string) (imdbID string, season, episode int) {
 func (sa *SiteAddon) handleStream() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		imdbID, season, episode := parseStreamID(c.Param("id"))
-		req := site.SearchRequest{
+		req := api.SearchRequest{
 			ImdbID:      imdbID,
 			ContentType: c.Param("type"),
 			Season:      season,

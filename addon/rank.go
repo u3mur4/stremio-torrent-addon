@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/u3mur4/stremio-torrent-addon/site"
+	"github.com/u3mur4/stremio-torrent-addon/site/api"
 )
 
 // RankingRequest defines user preferences for torrent ranking.
@@ -19,7 +19,7 @@ type RankingRequest struct {
 // Rank sorts torrents by relevance to the user's request.
 // Torrents are scored based on language match, resolution match,
 // season/episode proximity, seeders, and file size.
-func Rank(torrents []site.TorrentInfo, req RankingRequest) []site.TorrentInfo {
+func Rank(torrents []api.TorrentInfo, req RankingRequest) []api.TorrentInfo {
 	if len(torrents) == 0 {
 		return torrents
 	}
@@ -61,9 +61,9 @@ func buildPriorityMap(items []string) map[string]int {
 }
 
 // rank scores and sorts torrents by relevance.
-func (r *ranker) rank(torrents []site.TorrentInfo) []site.TorrentInfo {
+func (r *ranker) rank(torrents []api.TorrentInfo) []api.TorrentInfo {
 	type scored struct {
-		torrent site.TorrentInfo
+		torrent api.TorrentInfo
 		score   score
 	}
 
@@ -76,7 +76,7 @@ func (r *ranker) rank(torrents []site.TorrentInfo) []site.TorrentInfo {
 		return b.score.compare(a.score) // Descending order
 	})
 
-	result := make([]site.TorrentInfo, len(items))
+	result := make([]api.TorrentInfo, len(items))
 	for i, item := range items {
 		result[i] = item.torrent
 	}
@@ -131,7 +131,7 @@ func compareBool(a, b bool) int {
 }
 
 // score calculates the ranking score for a single torrent.
-func (r *ranker) score(t site.TorrentInfo) score {
+func (r *ranker) score(t api.TorrentInfo) score {
 	seasons, episodes := t.GetSeasonAndEpisode()
 
 	return score{
@@ -227,6 +227,6 @@ func sizeScore(size int) int {
 }
 
 // ScoreTorrent is exported for testing/debugging purposes.
-func ScoreTorrent(t site.TorrentInfo, req RankingRequest) score {
+func ScoreTorrent(t api.TorrentInfo, req RankingRequest) score {
 	return newRanker(req).score(t)
 }

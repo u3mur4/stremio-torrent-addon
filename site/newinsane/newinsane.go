@@ -6,15 +6,15 @@ import (
 	"regexp"
 
 	"github.com/PuerkitoBio/goquery"
-	"github.com/u3mur4/stremio-torrent-addon/site"
+	"github.com/u3mur4/stremio-torrent-addon/site/api"
 )
 
 type NewInsaneSite struct {
-	session *site.Session
+	session *api.Session
 }
 
-func New(username, password string) site.Site {
-	login := site.LoginConfig{
+func New(username, password string) (api.Site, error) {
+	login := api.LoginConfig{
 		FormFields: url.Values{
 			"username":  {username},
 			"password":  {password},
@@ -23,19 +23,19 @@ func New(username, password string) site.Site {
 		LoginPath: "login.php",
 	}
 
-	session, err := site.NewSession("https://newinsane.info/", login)
+	session, err := api.NewSession("https://newinsane.info/", login)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 
-	return &NewInsaneSite{session: session}
+	return &NewInsaneSite{session: session}, nil
 }
 
 func (s *NewInsaneSite) Name() string {
 	return "newinsane"
 }
 
-func (s *NewInsaneSite) Search(request site.SearchRequest) []site.TorrentInfo {
+func (s *NewInsaneSite) Search(request api.SearchRequest) []api.TorrentInfo {
 	query := url.Values{
 		"search":      {request.ImdbID},
 		"searchshort": {"imdb"},
@@ -62,13 +62,13 @@ func (s *NewInsaneSite) Search(request site.SearchRequest) []site.TorrentInfo {
 	return torrents
 }
 
-func (s *NewInsaneSite) parseResults(body io.Reader) ([]site.TorrentInfo, error) {
+func (s *NewInsaneSite) parseResults(body io.Reader) ([]api.TorrentInfo, error) {
 	doc, err := goquery.NewDocumentFromReader(body)
 	if err != nil {
 		return nil, err
 	}
 
-	var results []site.TorrentInfo
+	var results []api.TorrentInfo
 	doc.Find(".torrentrow").Each(func(_ int, row *goquery.Selection) {
 		torrent := s.parseRow(row)
 		if torrent != nil {
@@ -79,7 +79,7 @@ func (s *NewInsaneSite) parseResults(body io.Reader) ([]site.TorrentInfo, error)
 	return results, nil
 }
 
-func (s *NewInsaneSite) parseRow(row *goquery.Selection) site.TorrentInfo {
+func (s *NewInsaneSite) parseRow(row *goquery.Selection) api.TorrentInfo {
 	extract := func(sel, attr, pattern string) string {
 		if val, ok := row.Find(sel).Attr(attr); ok {
 			if re := regexp.MustCompile(pattern); re.MatchString(val) {
@@ -101,7 +101,7 @@ func (s *NewInsaneSite) parseRow(row *goquery.Selection) site.TorrentInfo {
 	seeders := row.Find(".data").Contents().Eq(0).Text()
 	leechers := row.Find(".data").Contents().Eq(2).Text()
 
-	return site.ParseTorrentInfo(torrentID, releaseName, sizeStr, seeders, leechers)
+	return api.ParseTorrentInfo(torrentID, releaseName, sizeStr, seeders, leechers)
 }
 
 func (s *NewInsaneSite) Download(id string) (io.Reader, error) {
