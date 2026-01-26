@@ -21,7 +21,6 @@ type AddonManagerOptions struct {
 	Port       int
 	CacheDir   string
 	DesecToken string
-	CertEmail  string
 }
 
 func (amp *AddonManagerOptions) cacheDir() string {
@@ -73,7 +72,6 @@ type AddonManager struct {
 	baseURL       *url.URL
 	port          int
 	cacheDir      string
-	desecEmail    string
 	desecManager  *DesecManager
 }
 
@@ -94,7 +92,6 @@ func NewAddonManager(downloadDir string, options AddonManagerOptions) (*AddonMan
 		baseURL:       options.baseURL(),
 		port:          options.port(),
 		cacheDir:      options.cacheDir(),
-		desecEmail:    options.CertEmail,
 		desecManager:  NewDesecManager(options.DesecToken, options.baseURL().Hostname()),
 	}, nil
 }
@@ -130,9 +127,15 @@ func (am *AddonManager) Run() error {
 	gin.SetMode(gin.ReleaseMode)
 	addr := fmt.Sprintf(":%d", am.port)
 
+	var email string
 	if am.desecManager != nil {
 		if err := am.desecManager.SyncDNS(); err != nil {
 			logrus.WithError(err).Warn("Failed to sync DNS")
+		}
+		var err error
+		email, err = am.desecManager.AccountEmail()
+		if err != nil {
+			logrus.WithError(err).Warn("Failed to fetch deSEC account email")
 		}
 	}
 
@@ -146,7 +149,7 @@ func (am *AddonManager) Run() error {
 		}
 	}
 
-	sslManager, err := NewSSLManager(am.baseURL, dnsProvider, am.desecEmail, certDir)
+	sslManager, err := NewSSLManager(am.baseURL, dnsProvider, email, certDir)
 	if err != nil {
 		logrus.WithError(err).Warn("Skipping SSL handling, falling back to HTTP")
 		logrus.WithFields(logrus.Fields{"port": am.port, "mode": "HTTP"}).Info("Starting server")

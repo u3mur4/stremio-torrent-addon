@@ -31,6 +31,15 @@ func NewDesecManager(token, domain string) *DesecManager {
 	}
 }
 
+func (dm *DesecManager) AccountEmail() (string, error) {
+	client := desec.New(dm.token, desec.NewDefaultClientOptions())
+	account, err := client.Account.RetrieveInformation(context.Background())
+	if err != nil {
+		return "", fmt.Errorf("failed to retrieve deSEC account info: %w", err)
+	}
+	return account.Email, nil
+}
+
 func (dm *DesecManager) SyncDNS() error {
 	localIP, err := GetLocalIP()
 	if err != nil {

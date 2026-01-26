@@ -24,8 +24,7 @@ func main() {
 				Url:        cfg.Url,
 				Port:       cfg.Port,
 				CacheDir:   cfg.CacheDir,
-				DesecToken: cfg.SSL.DesecToken,
-				CertEmail:  cfg.SSL.CertEmail,
+				DesecToken: cfg.DesecToken,
 			})
 			if err != nil {
 				panic(err)

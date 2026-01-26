@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"net/url"
 	"os"
 	"time"
 
@@ -19,23 +18,10 @@ type SiteConfig struct {
 	Expiration  time.Duration `yaml:"expiration,omitempty"`
 }
 
-type SSLConfig struct {
-	DesecToken string `yaml:"desec_token"`
-	CertEmail  string `yaml:"cert_email"`
-}
-
-func (sc *SSLConfig) ApplyDefaults(mainUrl string) {
-	if sc.CertEmail == "" {
-		if u, err := url.Parse(mainUrl); err == nil {
-			sc.CertEmail = "admin@" + u.Hostname()
-		} else {
-			sc.CertEmail = "admin@example.com" // fallback
-		}
-	}
-}
-
 type Config struct {
 	Url string `yaml:"url"`
+
+	DesecToken string `yaml:"desec_token"`
 
 	DownloadDir string `yaml:"downloads_dir"`
 	CacheDir    string `yaml:"cache_dir"`
@@ -43,8 +29,6 @@ type Config struct {
 	LogLevel string `yaml:"log_level"`
 
 	Port int `yaml:"port"`
-
-	SSL SSLConfig `yaml:"ssl"`
 
 	GlobalLanguages   []string      `yaml:"languages,omitempty"`
 	GlobalResolutions []string      `yaml:"resolutions,omitempty"`
@@ -117,6 +101,5 @@ func LoadConfig(path string) (*Config, error) {
 	}
 
 	cfg.ApplyDefaults()
-	cfg.SSL.ApplyDefaults(cfg.Url)
 	return &cfg, nil
 }
