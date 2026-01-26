@@ -3,6 +3,8 @@ package addon
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -40,6 +42,10 @@ func (dm *DesecManager) AccountEmail() (string, error) {
 	return account.Email, nil
 }
 
+func (dm *DesecManager) getCachePath() string {
+	return filepath.Join(os.TempDir(), fmt.Sprintf("stremio-torrent-addon-ip-%s.cache", dm.domain))
+}
+
 func (dm *DesecManager) SyncDNS() error {
 	localIP, err := GetLocalIP()
 	if err != nil {
@@ -47,15 +53,33 @@ func (dm *DesecManager) SyncDNS() error {
 		return err
 	}
 
-	logrus.Info("Updating DNS...")
+	logger := logrus.WithField("ip", localIP)
+
+	cachePath := dm.getCachePath()
+	if cachedIP, err := os.ReadFile(cachePath); err == nil {
+		if string(cachedIP) == localIP {
+			logger.Info("IP hasn't changed, skipping deSEC update")
+			return nil
+		}
+	}
+
+	logger.Info("Updating deSEC DNS record...")
 	if err := dm.UpdateDeSECDNS(localIP); err != nil {
 		return err
 	}
+
+	if err := os.WriteFile(cachePath, []byte(localIP), 0644); err != nil {
+		logger.WithError(err).Warn("Failed to update IP cache file")
+	}
+
 	return nil
 }
 
 func (dm *DesecManager) UpdateDeSECDNS(ip string) error {
-	logrus.Infof("Updating deSEC DNS record for %s to %s", dm.domain, ip)
+	logrus.WithFields(logrus.Fields{
+		"domain": dm.domain,
+		"ip":     ip,
+	}).Info("Updating deSEC DNS record")
 
 	apex, subname, err := parseDomain(dm.domain)
 	if err != nil {
@@ -77,7 +101,9 @@ func (dm *DesecManager) UpdateDeSECDNS(ip string) error {
 		return fmt.Errorf("deSEC API error: %w", err)
 	}
 
-	logrus.Infof("Successfully updated deSEC record for %s", dm.domain)
+	logrus.WithFields(logrus.Fields{
+		"domain": dm.domain,
+	}).Info("Successfully updated deSEC record")
 	return nil
 }
 
