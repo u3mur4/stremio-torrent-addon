@@ -7,9 +7,9 @@ import (
 
 func main() {
 	cmd := &cobra.Command{
-		Use:   "stremio-torrent-addon",
-		Short: "Stremio Torrent Addon",
-		Long:  "A torrent addon for Stremio that proxies multiple torrent sites.",
+		Use:   "stremio-torrent-hub",
+		Short: "Stremio Torrent Hub",
+		Long:  "A torrent hub for Stremio that proxies torrent sites.",
 		Run: func(cmd *cobra.Command, args []string) {
 			configPath, _ := cmd.Flags().GetString("config")
 			manager, err := addon.NewAddonManager(configPath)
