@@ -55,7 +55,7 @@ func streamReader(c *gin.Context, r io.Reader, contentType string, start, end in
 			if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
 				logrus.WithField("written", written).Warn("Stream timeout")
 			} else if err != io.EOF {
-				logrus.WithField("written", written).Warn("Failed to copy stream")
+				logrus.WithError(err).WithField("written", written).Info("stream stopped abruptly")
 			}
 			return false
 		}
