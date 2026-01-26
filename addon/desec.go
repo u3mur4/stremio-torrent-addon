@@ -1,8 +1,12 @@
 package addon
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,7 +14,6 @@ import (
 
 	"github.com/go-acme/lego/v4/challenge"
 	legodesec "github.com/go-acme/lego/v4/providers/dns/desec"
-	"github.com/nrdcg/desec"
 	"github.com/sirupsen/logrus"
 )
 
@@ -34,10 +37,11 @@ func NewDesecManager(token, domain string) *DesecManager {
 }
 
 func (dm *DesecManager) AccountEmail() (string, error) {
-	client := desec.New(dm.token, desec.NewDefaultClientOptions())
-	account, err := client.Account.RetrieveInformation(context.Background())
-	if err != nil {
-		return "", fmt.Errorf("failed to retrieve deSEC account info: %w", err)
+	var account struct {
+		Email string `json:"email"`
+	}
+	if err := dm.apiCall(context.Background(), http.MethodGet, "/auth/account/", nil, &account); err != nil {
+		return "", err
 	}
 	return account.Email, nil
 }
@@ -86,24 +90,56 @@ func (dm *DesecManager) UpdateDeSECDNS(ip string) error {
 		return fmt.Errorf("failed to parse domain: %w", err)
 	}
 
-	client := desec.New(dm.token, desec.NewDefaultClientOptions())
-
-	rrSet := desec.RRSet{
+	payload := struct {
+		SubName string   `json:"subname"`
+		Type    string   `json:"type"`
+		Records []string `json:"records"`
+		TTL     int      `json:"ttl"`
+	}{
 		SubName: subname,
 		Type:    "A",
 		Records: []string{ip},
 		TTL:     desecTTL,
 	}
 
-	// Use Replace (PUT) to completely overwrite the record set.
-	_, err = client.Records.Replace(context.Background(), apex, subname, "A", rrSet)
-	if err != nil {
-		return fmt.Errorf("deSEC API error: %w", err)
+	path := fmt.Sprintf("/domains/%s/rrsets/", apex)
+	return dm.apiCall(context.Background(), http.MethodPost, path, payload, nil)
+}
+
+func (dm *DesecManager) apiCall(ctx context.Context, method, path string, body interface{}, response interface{}) error {
+	var bodyReader io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		bodyReader = bytes.NewReader(b)
 	}
 
-	logrus.WithFields(logrus.Fields{
-		"domain": dm.domain,
-	}).Info("Successfully updated deSEC record")
+	req, err := http.NewRequestWithContext(ctx, method, "https://desec.io/api/v1"+path, bodyReader)
+	if err != nil {
+		return err
+	}
+
+	req.Header.Set("Authorization", "Token "+dm.token)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 400 {
+		b, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("deSEC API error (%d): %s", resp.StatusCode, string(b))
+	}
+
+	if response != nil {
+		return json.NewDecoder(resp.Body).Decode(response)
+	}
 	return nil
 }
 
