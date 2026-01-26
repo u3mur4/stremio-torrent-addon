@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-acme/lego/v4/challenge"
 	"github.com/sirupsen/logrus"
 )
 
@@ -72,8 +73,8 @@ type AddonManager struct {
 	baseURL       *url.URL
 	port          int
 	cacheDir      string
-	desecToken    string
 	desecEmail    string
+	desecManager  *DesecManager
 }
 
 // NewAddonManager creates a new AddonManager instance
@@ -93,8 +94,8 @@ func NewAddonManager(downloadDir string, options AddonManagerOptions) (*AddonMan
 		baseURL:       options.baseURL(),
 		port:          options.port(),
 		cacheDir:      options.cacheDir(),
-		desecToken:    options.DesecToken,
 		desecEmail:    options.CertEmail,
+		desecManager:  NewDesecManager(options.DesecToken, options.baseURL().Hostname()),
 	}, nil
 }
 
@@ -129,8 +130,23 @@ func (am *AddonManager) Run() error {
 	gin.SetMode(gin.ReleaseMode)
 	addr := fmt.Sprintf(":%d", am.port)
 
+	if am.desecManager != nil {
+		if err := am.desecManager.SyncDNS(); err != nil {
+			logrus.WithError(err).Warn("Failed to sync DNS")
+		}
+	}
+
 	certDir := filepath.Join(am.cacheDir, "certs")
-	sslManager, err := NewSSLManager(am.baseURL, am.desecToken, am.desecEmail, certDir)
+	var dnsProvider challenge.Provider
+	if am.desecManager != nil {
+		var err error
+		dnsProvider, err = am.desecManager.SetupDNSProvider()
+		if err != nil {
+			logrus.WithError(err).Warn("Failed to setup DNS provider")
+		}
+	}
+
+	sslManager, err := NewSSLManager(am.baseURL, dnsProvider, am.desecEmail, certDir)
 	if err != nil {
 		logrus.WithError(err).Warn("Skipping SSL handling, falling back to HTTP")
 		logrus.WithFields(logrus.Fields{"port": am.port, "mode": "HTTP"}).Info("Starting server")
