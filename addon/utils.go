@@ -2,7 +2,6 @@ package addon
 
 import (
 	"fmt"
-	"math"
 	"net"
 	"os"
 	"path/filepath"
@@ -31,7 +30,7 @@ func formatDuration(d time.Duration) string {
 	return fmt.Sprintf("%dm", minutes)
 }
 
-func selectFile(tr *ts.Torrent, targetSeason int) *ts.File {
+func selectFile(tr *ts.Torrent, targetSeason, targetEpisode int) *ts.File {
 	files := tr.Files()
 	if len(files) == 0 {
 		return nil
@@ -54,38 +53,33 @@ func selectFile(tr *ts.Torrent, targetSeason int) *ts.File {
 	var best *fileScore
 
 	re := regexp.MustCompile(`(?:[Ss](\d{2})(?:-(\d{2}))?)|(?:[Ee](\d{2})(?:-(\d{2}))?)`)
-	abs := func(a int) int { return int(math.Abs(float64(a))) }
 
 	for _, f := range files {
 		path := strings.ToLower(f.DisplayPath())
 		matches := re.FindAllStringSubmatch(path, -1)
 
-		var fileSeason int
-		var fileEpisode int
-		bestDiff := math.MaxInt32
+		seasonMatch := false
+		episodeMatch := false
 
 		for _, match := range matches {
 			if len(match[1]) > 0 {
 				s, _ := strconv.Atoi(match[1])
-				if abs(s-targetSeason) < bestDiff {
-					fileSeason = s
-					fileEpisode = 0
-					bestDiff = abs(s - targetSeason)
+				if s == targetSeason {
+					seasonMatch = true
 				}
 			}
 			if len(match[3]) > 0 {
 				e, _ := strconv.Atoi(match[3])
-				if fileSeason == targetSeason && abs(e-fileEpisode) < bestDiff {
-					fileEpisode = e
-					bestDiff = abs(e - fileEpisode)
+				if e == targetEpisode {
+					episodeMatch = true
 				}
 			}
 		}
 
-		if fileSeason == targetSeason {
+		if (targetSeason == 0 || seasonMatch) && (targetEpisode == 0 || episodeMatch) {
 			score := 100
-			if fileEpisode > 0 {
-				score += 50 - abs(fileEpisode-1)
+			if episodeMatch {
+				score += 100
 			}
 			if strings.Contains(path, "720p") {
 				score += 10
