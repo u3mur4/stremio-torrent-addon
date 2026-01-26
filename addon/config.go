@@ -155,25 +155,3 @@ func NewSiteFromConfig(cfg SiteConfig, cacheDir string) (site.Site, error) {
 		return nil, fmt.Errorf("unknown site type: %s", cfg.Type)
 	}
 }
-
-func BuildSiteMap(cfg *Config, useCache bool) (map[string]site.Site, error) {
-	siteMap := make(map[string]site.Site, len(cfg.Sites))
-
-	for _, sc := range cfg.Sites {
-		s, err := NewSiteFromConfig(sc, cfg.CacheDir)
-		if err != nil {
-			return nil, err
-		}
-
-		if useCache {
-			s, err = site.NewCachedSite(s, sc.Type, cfg.CacheDir)
-			if err != nil {
-				return nil, err
-			}
-		}
-
-		siteMap[sc.Type] = s
-	}
-
-	return siteMap, nil
-}

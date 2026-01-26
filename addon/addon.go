@@ -3,15 +3,15 @@ package addon
 import (
 	"context"
 	"fmt"
+	"time"
 
-	ts "github.com/anacrolix/torrent"
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
-	"github.com/u3mur4/stremio-torrent-addon/site"
 )
 
-type Addon struct {
-	sites         map[string]site.Site
+// AddonManager manages multiple SiteAddon instances
+type AddonManager struct {
+	addons        map[string]*SiteAddon
 	torrentServer *TorrentServer
 	config        *Config
 }
@@ -25,7 +25,8 @@ func (k Key) String() string {
 	return fmt.Sprintf("%s_%s", k.Site, k.ID)
 }
 
-func New(configPath string) (*Addon, error) {
+// NewAddonManager creates a new AddonManager instance
+func NewAddonManager(configPath string) (*AddonManager, error) {
 	config, err := LoadConfig(configPath)
 	if err != nil {
 		logrus.Fatalf("Failed to load config: %v", err)
@@ -46,49 +47,82 @@ func New(configPath string) (*Addon, error) {
 	server.DeleteOldTorrentWithData(config.Sites)
 	server.LoadTorrents()
 
-	sites, err := BuildSiteMap(config, true)
-	if err != nil {
-		logrus.Fatalf("Failed to build site map: %v", err)
-		return nil, err
+	addons := make(map[string]*SiteAddon)
+	for _, siteConfig := range config.Sites {
+		addon, err := NewSiteAddon(&siteConfig, server, config.Url, config.Port, config.CacheDir, config.DownloadDir)
+		if err != nil {
+			logrus.WithError(err).Errorf("Failed to create site addon for %s", siteConfig.Type)
+			continue
+		}
+		addons[siteConfig.Type] = addon
 	}
 
-	return &Addon{sites: sites, torrentServer: server, config: config}, nil
+	return &AddonManager{
+		addons:    addons,
+		torrentServer: server,
+		config:        config,
+	}, nil
 }
 
-func (a *Addon) Run() error {
-	gin.SetMode(gin.ReleaseMode)
-	addr := fmt.Sprintf(":%d", a.config.Port)
+// Router creates and configures the gin router with all site routes
+func (am *AddonManager) Router() *gin.Engine {
+	engine := gin.Default()
 
-	sslManager, err := NewSSLManager(a.config.Url, a.config.SSL.DesecToken, a.config.SSL.CertEmail, a.config.CacheDir)
+	// Register routes for each site addon
+	for name, addon := range am.addons {
+		siteGroup := engine.Group("/" + name)
+		addon.RegisterRoutes(siteGroup)
+	}
+
+	// Global torrents endpoint
+	engine.GET("/torrents", am.handleTorrents())
+
+	return engine
+}
+
+// Run starts the addon manager server
+func (am *AddonManager) Run() error {
+	gin.SetMode(gin.ReleaseMode)
+	addr := fmt.Sprintf(":%d", am.config.Port)
+
+	sslManager, err := NewSSLManager(am.config.Url, am.config.SSL.DesecToken, am.config.SSL.CertEmail, am.config.CacheDir)
 	if err != nil {
 		logrus.WithError(err).Warn("Skipping SSL handling, falling back to HTTP")
-		logrus.WithFields(logrus.Fields{"port": a.config.Port, "mode": "HTTP"}).Info("Starting server")
-		return a.Router().Run(addr)
+		logrus.WithFields(logrus.Fields{"port": am.config.Port, "mode": "HTTP"}).Info("Starting server")
+		return am.Router().Run(addr)
 	}
 
-	return a.runWithSSL(sslManager, addr)
+	return am.runWithSSL(sslManager, addr)
 }
 
-func (a *Addon) runWithSSL(sslManager *SSLManager, addr string) error {
+// runWithSSL starts the server with SSL configuration
+func (am *AddonManager) runWithSSL(sslManager *SSLManager, addr string) error {
 	if err := sslManager.Update(); err != nil {
 		return fmt.Errorf("failed to update SSL: %w", err)
 	}
 	go sslManager.StartRenewalLoop(context.Background())
 	certPath, keyPath := sslManager.CertPaths()
-	logrus.WithFields(logrus.Fields{"port": a.config.Port, "mode": "HTTPS", "domain": sslManager.domain}).Info("Starting server")
-	return a.Router().RunTLS(addr, certPath, keyPath)
+	logrus.WithFields(logrus.Fields{"port": am.config.Port, "mode": "HTTPS", "domain": sslManager.domain}).Info("Starting server")
+	return am.Router().RunTLS(addr, certPath, keyPath)
 }
 
-func (a *Addon) Torrent(site, torrentID string, download bool) (*ts.Torrent, error) {
-	key := Key{Site: site, ID: torrentID}
-	if tr, err := a.torrentServer.GetTorrent(key.String()); err == nil {
-		return tr, nil
-	}
+// handleTorrents handles the global torrents endpoint
+func (am *AddonManager) handleTorrents() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		torrents := am.torrentServer.AllTorrents()
 
-	torrentReader, err := a.sites[site].Download(torrentID)
-	if err != nil {
-		return nil, err
-	}
+		siteExpiration := make(map[string]time.Duration)
+		for _, siteConfig := range am.config.Sites {
+			expiration := siteConfig.Expiration
+			if expiration == 0 {
+				expiration = 7 * 24 * time.Hour
+			}
+			siteExpiration[siteConfig.Type] = expiration
+		}
 
-	return a.torrentServer.Add(key.String(), torrentReader)
+		infos := createTorrentsView(torrents, siteExpiration, am.config.DownloadDir)
+
+		c.Header("Content-Type", "text/html; charset=utf-8")
+		c.String(200, renderTorrentsHTML(infos))
+	}
 }

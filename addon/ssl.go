@@ -40,7 +40,6 @@ const (
 
 	// Renewal configuration
 	renewalCheckInterval = 24 * time.Hour
-
 )
 
 type SSLManager struct {
@@ -317,8 +316,8 @@ func (sm *SSLManager) ObtainCert() error {
 	}
 	// File permissions
 	const CertFileMode = 0644
-	const KeyFileMode  = 0600
-	const DirFileMode  = 0755
+	const KeyFileMode = 0600
+	const DirFileMode = 0755
 
 	certPath, keyPath := sm.CertPaths()
 	if err := os.MkdirAll(filepath.Dir(certPath), DirFileMode); err != nil {
