@@ -43,7 +43,10 @@ func buildTorrentRow(key string, tr *ts.Torrent, siteExpiration map[string]time.
 	stats := tr.Stats()
 	uploaded := formatBytes(stats.BytesWrittenData.Int64())
 
-	timeUntilDeletion := formatTimeUntilDeletion(tr, siteExpiration[key], downloadDir)
+	// TODO: hack, remove key from addon
+	siteKey, _, _ := strings.Cut(key, "_")
+
+	timeUntilDeletion := formatTimeUntilDeletion(tr, siteExpiration[siteKey], downloadDir)
 
 	return torrentRow{
 		Name:              name,
@@ -76,15 +79,15 @@ func formatTimeUntilDeletion(tr *ts.Torrent, expiration time.Duration, downloadD
 		return ""
 	}
 	filePath := filepath.Join(downloadDir, files[0].Path())
-	fileInfo, err := os.Stat(filePath)
+	info, err := os.Stat(filePath)
 	if err != nil {
 		return ""
 	}
-	remaining := expiration - time.Since(fileInfo.ModTime())
-	if remaining > 0 {
-		return formatDuration(remaining)
-	}
-	return "Expired"
+
+	elapsed := time.Now().Sub(info.ModTime())
+	remaining := expiration - elapsed
+
+	return formatDuration(remaining)
 }
 
 var torrentsTemplate = `<!DOCTYPE html>
