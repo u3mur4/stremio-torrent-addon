@@ -143,7 +143,6 @@ func (sa *SiteAddon) Search(request api.SearchRequest) []Stream {
 
 // Torrent retrieves a torrent from the site
 func (sa *SiteAddon) Torrent(torrentID string, download bool) (*ts.Torrent, error) {
-	// TODO: support torrent server per-site
 	key := TorrentKey{Site: sa.site.Name(), ID: torrentID}
 	if tr, err := sa.torrentServer.GetTorrent(key); err == nil {
 		return tr, nil

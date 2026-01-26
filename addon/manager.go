@@ -81,7 +81,6 @@ func NewAddonManager(downloadDir string, options AddonManagerOptions) (*AddonMan
 		logrus.Fatalf("Failed to create torrent server: %v", err)
 		return nil, err
 	}
-	server.DeleteOldTorrentWithData()
 	server.LoadTorrents()
 
 	return &AddonManager{
@@ -131,6 +130,7 @@ func (am *AddonManager) Run() error {
 	if err != nil {
 		logrus.WithError(err).Warn("Skipping SSL handling, falling back to HTTP")
 		logrus.WithFields(logrus.Fields{"port": am.port, "mode": "HTTP"}).Info("Starting server")
+		go am.torrentServer.StartCleanupLoop(context.Background(), am.getSiteExpirations())
 		return am.Router().Run(addr)
 	}
 
@@ -171,6 +171,7 @@ func (am *AddonManager) runWithSSL(sslManager *SSLManager, addr string) error {
 	go sslManager.StartRenewalLoop(context.Background())
 	certPath, keyPath := sslManager.CertPaths()
 	logrus.WithFields(logrus.Fields{"port": am.port, "mode": "HTTPS", "domain": sslManager.domain}).Info("Starting server")
+	go am.torrentServer.StartCleanupLoop(context.Background(), am.getSiteExpirations())
 	return am.Router().RunTLS(addr, certPath, keyPath)
 }
 
@@ -188,18 +189,23 @@ func (am *AddonManager) handleTorrentsWebSocket() gin.HandlerFunc {
 	return handleTorrentsWebSocket(am.getTorrentsData)
 }
 
-// getTorrentsData returns the current torrent data for both HTTP and WebSocket endpoints
-func (am *AddonManager) getTorrentsData() torrentsData {
-	torrents := am.torrentServer.AllTorrents()
-
-	siteExpiration := make(map[string]time.Duration)
+func (am *AddonManager) getSiteExpirations() map[string]time.Duration {
+	siteExpirations := make(map[string]time.Duration)
 	for name, siteConfig := range am.config {
 		expiration := siteConfig.Expiration
 		if expiration == 0 {
 			expiration = 7 * 24 * time.Hour
 		}
-		siteExpiration[name] = expiration
+		siteExpirations[name] = expiration
 	}
+	return siteExpirations
+}
+
+// getTorrentsData returns the current torrent data for both HTTP and WebSocket endpoints
+func (am *AddonManager) getTorrentsData() torrentsData {
+	torrents := am.torrentServer.AllTorrents()
+
+	siteExpiration := am.getSiteExpirations()
 
 	infos := createTorrentsView(torrents, siteExpiration, am.torrentServer.DownloadDir)
 

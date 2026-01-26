@@ -1,12 +1,14 @@
 package addon
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/anacrolix/torrent"
 	"github.com/sirupsen/logrus"
@@ -163,72 +165,57 @@ func (s *TorrentServer) Delete(key TorrentKey) error {
 	return nil
 }
 
-func (s *TorrentServer) DeleteOldTorrentWithData() error {
-	// files, err := os.ReadDir(s.TorrentsDir)
-	// if err != nil {
-	// 	return err
-	// }
+func (s *TorrentServer) StartCleanupLoop(ctx context.Context, siteExpirations map[string]time.Duration) {
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
 
-	// siteExpirations := make(map[string]time.Duration)
-	// for _, s := range sites {
-	// 	siteExpirations[s.Type] = ParseExpiration(s.Expiration)
-	// }
+	// Initial cleanup
+	s.cleanupExpired(siteExpirations)
 
-	// now := time.Now()
-	// toDelete := []struct {
-	// 	path       string
-	// 	dataPath   string
-	// 	site       string
-	// 	expiration time.Duration
-	// }{}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			s.cleanupExpired(siteExpirations)
+		}
+	}
+}
 
-	// for _, file := range files {
-	// 	info, _ := file.Info()
-	// 	parts := strings.Split(file.Name(), "_")
-	// 	if len(parts) < 1 {
-	// 		continue
-	// 	}
-	// 	site := parts[0]
-	// 	expiration := siteExpirations[site]
-	// 	if expiration == 0 {
-	// 		expiration = 7 * 24 * time.Hour
-	// 	}
+func (s *TorrentServer) cleanupExpired(siteExpirations map[string]time.Duration) {
+	s.mu.Lock()
+	torrents := make(map[TorrentKey]*torrent.Torrent, len(s.TorrentsCache))
+	for k, v := range s.TorrentsCache {
+		torrents[k] = v
+	}
+	s.mu.Unlock()
 
-	// 	if now.Sub(info.ModTime()) > expiration {
-	// 		torrentPath := filepath.Join(s.TorrentsDir, file.Name())
-	// 		toDelete = append(toDelete, struct {
-	// 			path       string
-	// 			dataPath   string
-	// 			site       string
-	// 			expiration time.Duration
-	// 		}{path: torrentPath, site: site, expiration: expiration})
-	// 	}
-	// }
+	now := time.Now()
+	for key, tr := range torrents {
+		expiration := siteExpirations[key.Site]
+		if expiration == 0 {
+			expiration = 7 * 24 * time.Hour
+		}
 
-	// if len(toDelete) == 0 {
-	// 	return nil
-	// }
+		files := tr.Files()
+		if len(files) == 0 {
+			continue
+		}
 
-	// tmpClient, err := torrent.NewClient(newTorrentClientConfig(s.DownloadsDir, 42070, false))
-	// if err != nil {
-	// 	return err
-	// }
-	// defer tmpClient.Close()
+		filePath := filepath.Join(s.DownloadDir, files[0].Path())
+		info, err := os.Stat(filePath)
+		if err != nil {
+			logrus.WithError(err).WithField("key", key).Warn("failed to stat torrent file for cleanup")
+			continue
+		}
 
-	// for _, item := range toDelete {
-	// 	t, err := tmpClient.AddTorrentFromFile(item.path)
-	// 	if err != nil {
-	// 		logrus.WithError(err).WithField("torrent", item.path).Warn("failed to add torrent")
-	// 		continue
-	// 	}
-	// 	item.dataPath = filepath.Join(s.DownloadsDir, t.Name())
-	// 	logrus.WithField("torrent", item.path).WithField("data", item.dataPath).Info("deleting old torrent and data")
-
-	// 	os.RemoveAll(item.path)
-	// 	os.RemoveAll(item.dataPath)
-	// }
-
-	return nil
+		if now.Sub(info.ModTime()) > expiration {
+			logrus.WithField("key", key).Info("deleting expired torrent")
+			if err := s.Delete(key); err != nil {
+				logrus.WithError(err).WithField("key", key).Warn("failed to delete expired torrent")
+			}
+		}
+	}
 }
 
 func (s *TorrentServer) LoadTorrents() error {
