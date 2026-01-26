@@ -169,16 +169,6 @@ func (sa *SiteAddon) makePlayURL(resultID, fileID string) (string, error) {
 	return u.String(), nil
 }
 
-// GetConfig returns the site configuration
-func (sa *SiteAddon) GetConfig() *SiteConfig {
-	return sa.config
-}
-
-// GetSite returns the underlying site instance
-func (sa *SiteAddon) GetSite() site.Site {
-	return sa.site
-}
-
 // RegisterRoutes registers the routes for this site addon
 func (sa *SiteAddon) RegisterRoutes(router *gin.RouterGroup) {
 	router.GET("/manifest.json", sa.handleManifest())
