@@ -180,7 +180,13 @@ func (am *AddonManager) handleTorrents() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		data := am.getTorrentsData()
 		c.Header("Content-Type", "text/html; charset=utf-8")
-		c.String(200, renderTorrentsHTML(data))
+		html, err := renderTorrentsHTML(data)
+		if err != nil {
+			logrus.WithError(err).Error("Failed to render torrents page")
+			c.String(500, err.Error())
+			return
+		}
+		c.String(200, html)
 	}
 }
 
