@@ -232,12 +232,13 @@ func (sa *SiteAddon) getTorrentFile(torrentID string, season, episode int, downl
 		return nil, fmt.Errorf("failed to retrieve torrent: %w", err)
 	}
 
-	file := selectFile(tr, season, episode)
+	meta := getFileMeta(tr)
+	file := selectBestFile(meta, season, episode)
 	if file == nil {
 		return nil, errors.New("file not found in torrent")
 	}
 
-	return file, nil
+	return file.Original, nil
 }
 
 // handlePlayHead handles the HEAD request for play endpoint

@@ -30,72 +30,88 @@ func formatDuration(d time.Duration) string {
 	return fmt.Sprintf("%dm", minutes)
 }
 
-func selectFile(tr *ts.Torrent, targetSeason, targetEpisode int) *ts.File {
+func isVideoFile(filename string) bool {
+	return strings.HasPrefix(GetContentTypeFromExtension(filename), "video")
+}
+
+// FileMeta decouples the logic from the torrent implementation.
+// In tests, you can leave 'Original' nil.
+type FileMeta struct {
+	Path     string
+	Size     int64
+	Original *ts.File 
+}
+
+// getFileMeta extracts the necessary data from the torrent
+func getFileMeta(tr *ts.Torrent) []FileMeta {
 	files := tr.Files()
-	if len(files) == 0 {
+	meta := make([]FileMeta, 0, len(files))
+
+	for _, f := range files {
+		meta = append(meta, FileMeta{
+			Path:     f.DisplayPath(),
+			Size:     f.Length(),
+			Original: f,
+		})
+	}
+	return meta
+}
+
+func selectBestFile(files []FileMeta, targetSeason, targetEpisode int) *FileMeta {
+	count := len(files)
+	if count == 0 {
 		return nil
 	}
 
-	if targetSeason == 0 {
-		largest := files[0]
-		for _, f := range files[1:] {
-			if f.Length() > largest.Length() {
-				largest = f
-			}
+	// OPTIMIZATION: If there is only 1 file, return it if it is a video
+	if count == 1 {
+		if isVideoFile(files[0].Path) {
+			return &files[0]
 		}
-		return largest
+		return nil
 	}
 
-	type fileScore struct {
-		file  *ts.File
-		score int
-	}
-	var best *fileScore
+	re := regexp.MustCompile(`(?i)S(\d+).*?E(\d+)`)
 
-	re := regexp.MustCompile(`(?:[Ss](\d{2})(?:-(\d{2}))?)|(?:[Ee](\d{2})(?:-(\d{2}))?)`)
+	var largestVideo *FileMeta
+	var bestEpisodeMatch *FileMeta
 
-	for _, f := range files {
-		path := strings.ToLower(f.DisplayPath())
-		matches := re.FindAllStringSubmatch(path, -1)
+	for i := range files {
+		// We use a pointer to the slice element to avoid copying
+		f := &files[i]
 
-		seasonMatch := false
-		episodeMatch := false
+		// 1. FILTER: Skip non-videos
+		if !isVideoFile(f.Path) {
+			continue
+		}
 
-		for _, match := range matches {
-			if len(match[1]) > 0 {
-				s, _ := strconv.Atoi(match[1])
-				if s == targetSeason {
-					seasonMatch = true
+		// 2. Track largest video (Fallback)
+		if largestVideo == nil || f.Size > largestVideo.Size {
+			largestVideo = f
+		}
+
+		// 3. Check for Season/Episode match
+		if targetSeason > 0 && targetEpisode > 0 {
+			matches := re.FindStringSubmatch(f.Path)
+			if len(matches) == 3 {
+				s, _ := strconv.Atoi(matches[1])
+				e, _ := strconv.Atoi(matches[2])
+
+				if s == targetSeason && e == targetEpisode {
+					// Match found - pick largest matching file (filters samples)
+					if bestEpisodeMatch == nil || f.Size > bestEpisodeMatch.Size {
+						bestEpisodeMatch = f
+					}
 				}
 			}
-			if len(match[3]) > 0 {
-				e, _ := strconv.Atoi(match[3])
-				if e == targetEpisode {
-					episodeMatch = true
-				}
-			}
-		}
-
-		if (targetSeason == 0 || seasonMatch) && (targetEpisode == 0 || episodeMatch) {
-			score := 100
-			if episodeMatch {
-				score += 100
-			}
-			if strings.Contains(path, "720p") {
-				score += 10
-			} else if strings.Contains(path, "1080p") {
-				score += 20
-			}
-			if best == nil || score > best.score {
-				best = &fileScore{file: f, score: score}
-			}
 		}
 	}
 
-	if best != nil {
-		return best.file
+	if bestEpisodeMatch != nil {
+		return bestEpisodeMatch
 	}
-	return files[0]
+
+	return largestVideo
 }
 
 func GetContentTypeFromExtension(filename string) string {
