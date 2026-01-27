@@ -101,8 +101,11 @@ type Stream struct {
 }
 
 // Search performs a search on the site
-func (sa *SiteAddon) Search(request api.SearchRequest) []Stream {
-	results := sa.site.Search(request)
+func (sa *SiteAddon) Search(request api.SearchRequest) ([]Stream, error) {
+	results, err := sa.site.Search(request)
+	if err != nil {
+		return nil, err
+	}
 
 	allTorrents := sa.torrentServer.AllTorrents()
 	localIDs := make(map[string]bool)
@@ -133,7 +136,7 @@ func (sa *SiteAddon) Search(request api.SearchRequest) []Stream {
 			BehaviorHints: StreamBehaviorHints{NotWebReady: true},
 		})
 	}
-	return streams
+	return streams, nil
 }
 
 // Torrent retrieves a torrent from the site
@@ -221,7 +224,12 @@ func (sa *SiteAddon) handleStream() gin.HandlerFunc {
 			Season:      season,
 			Episode:     episode,
 		}
-		c.JSON(200, gin.H{"streams": sa.Search(req)})
+		streams, err := sa.Search(req)
+		if err != nil {
+			c.JSON(500, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(200, gin.H{"streams": streams})
 	}
 }
 

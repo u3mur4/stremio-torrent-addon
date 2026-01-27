@@ -94,11 +94,10 @@ func (s *cachedSite) key(request SearchRequest) string {
 	return fmt.Sprintf("%s/%d/%d", request.ImdbID, request.Season, request.Episode)
 }
 
-func (s *cachedSite) Search(request SearchRequest) []TorrentInfo {
-	result, _ := s.searchCache.GetOrFetch(s.key(request), func() ([]TorrentInfo, error) {
-		return s.site.Search(request), nil
+func (s *cachedSite) Search(request SearchRequest) ([]TorrentInfo, error) {
+	return s.searchCache.GetOrFetch(s.key(request), func() ([]TorrentInfo, error) {
+		return s.site.Search(request)
 	})
-	return result
 }
 
 func (s *cachedSite) Download(id string) (io.Reader, error) {

@@ -21,7 +21,7 @@ type TorrentInfo interface {
 }
 
 type Searcher interface {
-	Search(request SearchRequest) []TorrentInfo
+	Search(request SearchRequest) ([]TorrentInfo, error)
 }
 
 type Downloader interface {

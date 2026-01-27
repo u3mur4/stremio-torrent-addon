@@ -40,7 +40,7 @@ func (s *NCoreSite) Name() string {
 	return "ncore"
 }
 
-func (s *NCoreSite) Search(request api.SearchRequest) []api.TorrentInfo {
+func (s *NCoreSite) Search(request api.SearchRequest) ([]api.TorrentInfo, error) {
 	query := url.Values{
 		"mire":     []string{request.ImdbID},
 		"miben":    []string{"imdb"},
@@ -52,20 +52,20 @@ func (s *NCoreSite) Search(request api.SearchRequest) []api.TorrentInfo {
 
 	req, err := s.session.PostForm("torrents.php", query)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 
 	body, err := s.session.Do(req)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 
 	torrents, err := s.parseResults(body)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 
-	return torrents
+	return torrents, nil
 }
 
 func (s *NCoreSite) parseResults(body io.Reader) ([]api.TorrentInfo, error) {

@@ -35,7 +35,7 @@ func (s *NewInsaneSite) Name() string {
 	return "newinsane"
 }
 
-func (s *NewInsaneSite) Search(request api.SearchRequest) []api.TorrentInfo {
+func (s *NewInsaneSite) Search(request api.SearchRequest) ([]api.TorrentInfo, error) {
 	query := url.Values{
 		"search":      {request.ImdbID},
 		"searchshort": {"imdb"},
@@ -46,20 +46,20 @@ func (s *NewInsaneSite) Search(request api.SearchRequest) []api.TorrentInfo {
 
 	req, err := s.session.Get("browse.php", query)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 
 	body, err := s.session.Do(req)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 
 	torrents, err := s.parseResults(body)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 
-	return torrents
+	return torrents, nil
 }
 
 func (s *NewInsaneSite) parseResults(body io.Reader) ([]api.TorrentInfo, error) {
