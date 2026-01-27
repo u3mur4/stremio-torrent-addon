@@ -35,7 +35,7 @@ func NewMemoryCache[T any]() *MemoryCache[T] {
 }
 
 // GetOrFetch function that caches results for 1 hour, now generic and with eviction if limit is reached
-func (sc *MemoryCache[T]) GetOrFetch(key string, fetcher func() T) T {
+func (sc *MemoryCache[T]) GetOrFetch(key string, fetcher func() (T, error)) (T, error) {
 	sc.mu.Lock()
 	defer sc.mu.Unlock()
 
@@ -44,11 +44,14 @@ func (sc *MemoryCache[T]) GetOrFetch(key string, fetcher func() T) T {
 	// Check if the result exists in cache and is still valid
 	if cached, found := sc.cache[key]; found && time.Now().Before(cached.Expiration) {
 		log.Debug("cache hit")
-		return cached.Result
+		return cached.Result, nil
 	}
 
 	// Cache miss, fetch new result using the provided fetcher function
-	result := fetcher()
+	result, err := fetcher()
+	if err != nil {
+		return result, err
+	}
 
 	// Evict the oldest entry if we are at the limit
 	if len(sc.order) >= sc.Limit {
@@ -66,7 +69,7 @@ func (sc *MemoryCache[T]) GetOrFetch(key string, fetcher func() T) T {
 	log.Debug("new entry")
 	sc.order = append(sc.order, key) // Add the new key to the end of the order slice
 
-	return result
+	return result, nil
 }
 
 type cachedSite struct {
@@ -92,16 +95,14 @@ func (s *cachedSite) key(request SearchRequest) string {
 }
 
 func (s *cachedSite) Search(request SearchRequest) []TorrentInfo {
-	return s.searchCache.GetOrFetch(s.key(request), func() []TorrentInfo {
-		return s.site.Search(request)
+	result, _ := s.searchCache.GetOrFetch(s.key(request), func() ([]TorrentInfo, error) {
+		return s.site.Search(request), nil
 	})
+	return result
 }
 
-func (s *cachedSite) Download(id string) (reader io.Reader, err error) {
-	// TODO: GetOrFetch should return error
-	reader = s.torrentCache.GetOrFetch(id, func() io.Reader {
-		reader, err = s.site.Download(id)
-		return reader
+func (s *cachedSite) Download(id string) (io.Reader, error) {
+	return s.torrentCache.GetOrFetch(id, func() (io.Reader, error) {
+		return s.site.Download(id)
 	})
-	return reader, err
 }
