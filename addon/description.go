@@ -16,7 +16,7 @@ func NewDescriptionBuilder() *DescriptionBuilder {
 	return &DescriptionBuilder{}
 }
 
-func (b *DescriptionBuilder) Pipe() *DescriptionBuilder {
+func (b *DescriptionBuilder) Separator() *DescriptionBuilder {
 	if b.written {
 		b.b.WriteString(" | ")
 		b.written = false
@@ -54,7 +54,7 @@ func (b *DescriptionBuilder) SeedersLeechers(seeders, leechers int) *Description
 	return b
 }
 
-func (b *DescriptionBuilder) NewLine() *DescriptionBuilder {
+func (b *DescriptionBuilder) LineBreak() *DescriptionBuilder {
 	if b.written {
 		b.b.WriteString("\n")
 		b.written = false
@@ -62,7 +62,7 @@ func (b *DescriptionBuilder) NewLine() *DescriptionBuilder {
 	return b
 }
 
-func (b *DescriptionBuilder) Space() *DescriptionBuilder {
+func (b *DescriptionBuilder) Whitespace() *DescriptionBuilder {
 	if b.written {
 		b.b.WriteString(" ")
 		b.written = false
@@ -99,10 +99,10 @@ func (b *DescriptionBuilder) String() string {
 
 func BuildDescriptionFromTorrent(torrent api.TorrentInfo, isDownloaded bool) string {
 	b := NewDescriptionBuilder()
-	b.Title(torrent.GetReleaseName()).NewLine()
-	b.Size(int64(torrent.GetSize()), isDownloaded).Pipe()
-	b.Res(torrent.GetResolution()).Pipe()
-	b.Languages(torrent.GetLanguages()).Pipe()
+	b.Title(torrent.GetReleaseName()).LineBreak()
+	b.Size(int64(torrent.GetSize()), isDownloaded).Separator()
+	b.Res(torrent.GetResolution()).Separator()
+	b.Languages(torrent.GetLanguages()).Separator()
 	b.SeedersLeechers(torrent.GetSeeders(), torrent.GetLeechers())
 	return b.String()
 }
