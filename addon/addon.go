@@ -18,22 +18,22 @@ import (
 	"github.com/u3mur4/stremio-torrent-addon/site/api"
 )
 
-type SiteConfig struct {
+type Config struct {
 	Languages   []string
 	Resolutions []string
 	Expiration  time.Duration
 }
 
-// SiteAddon handles addon functionality for a single site
-type SiteAddon struct {
+// Addon handles addon functionality for a single site
+type Addon struct {
 	site          api.Site
 	torrentServer *TorrentServer
-	config        *SiteConfig
+	config        *Config
 	baseURL       *url.URL
 }
 
-// NewSiteAddon creates a new SiteAddon instance
-func NewSiteAddon(name string, args map[string]interface{}, siteConfig *SiteConfig, torrentServer *TorrentServer, baseURL *url.URL) (*SiteAddon, error) {
+// NewAddon creates a new SiteAddon instance
+func NewAddon(name string, args map[string]interface{}, siteConfig *Config, torrentServer *TorrentServer, baseURL *url.URL) (*Addon, error) {
 	// Create site instance
 	s, err := site.New(name, args)
 	if err != nil {
@@ -43,7 +43,7 @@ func NewSiteAddon(name string, args map[string]interface{}, siteConfig *SiteConf
 	// Wrap with caching
 	s = api.NewCachedSite(s)
 
-	return &SiteAddon{
+	return &Addon{
 		site:          s,
 		torrentServer: torrentServer,
 		config:        siteConfig,
@@ -71,7 +71,7 @@ type ManifestBehaviorHints struct {
 }
 
 // Manifest returns the manifest for this site
-func (sa *SiteAddon) Manifest() (*Manifest, error) {
+func (sa *Addon) Manifest() (*Manifest, error) {
 	return &Manifest{
 		ID: fmt.Sprintf("torrent.%s", sa.site.Name()),
 		BehaviorHints: ManifestBehaviorHints{
@@ -101,7 +101,7 @@ type Stream struct {
 }
 
 // Search performs a search on the site
-func (sa *SiteAddon) Search(request api.SearchRequest) ([]Stream, error) {
+func (sa *Addon) Search(request api.SearchRequest) ([]Stream, error) {
 	results, err := sa.site.Search(request)
 	if err != nil {
 		return nil, err
@@ -140,7 +140,7 @@ func (sa *SiteAddon) Search(request api.SearchRequest) ([]Stream, error) {
 }
 
 // Torrent retrieves a torrent from the site
-func (sa *SiteAddon) Torrent(torrentID string, download bool) (*ts.Torrent, error) {
+func (sa *Addon) Torrent(torrentID string, download bool) (*ts.Torrent, error) {
 	key := TorrentKey{Site: sa.site.Name(), ID: torrentID}
 	if tr, err := sa.torrentServer.GetTorrent(key); err == nil {
 		return tr, nil
@@ -155,7 +155,7 @@ func (sa *SiteAddon) Torrent(torrentID string, download bool) (*ts.Torrent, erro
 }
 
 // buildStreamURL creates a play URL for streaming
-func (sa *SiteAddon) buildStreamURL(resultID string, season, episode int) (string, error) {
+func (sa *Addon) buildStreamURL(resultID string, season, episode int) (string, error) {
 	u := *sa.baseURL
 
 	pathParts := []string{u.Path, "play", resultID}
@@ -177,7 +177,7 @@ func (sa *SiteAddon) buildStreamURL(resultID string, season, episode int) (strin
 }
 
 // RegisterRoutes registers the routes for this site addon
-func (sa *SiteAddon) RegisterRoutes(router *gin.RouterGroup) {
+func (sa *Addon) RegisterRoutes(router *gin.RouterGroup) {
 	router.GET("/manifest.json", sa.manifestHandler())
 	router.GET("/stream/:type/:id", sa.streamListHandler())
 	router.HEAD("/play/:torrent_id", sa.playFileHeadHandler())
@@ -189,7 +189,7 @@ func (sa *SiteAddon) RegisterRoutes(router *gin.RouterGroup) {
 }
 
 // manifestHandler handles the manifest request
-func (sa *SiteAddon) manifestHandler() gin.HandlerFunc {
+func (sa *Addon) manifestHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		manifest, err := sa.Manifest()
 		if err != nil {
@@ -215,7 +215,7 @@ func parseStreamID(id string) (imdbID string, season, episode int) {
 }
 
 // streamListHandler handles the stream request
-func (sa *SiteAddon) streamListHandler() gin.HandlerFunc {
+func (sa *Addon) streamListHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		imdbID, season, episode := parseStreamID(c.Param("id"))
 		req := api.SearchRequest{
@@ -234,7 +234,7 @@ func (sa *SiteAddon) streamListHandler() gin.HandlerFunc {
 }
 
 // resolveTorrentFile retrieves a torrent file
-func (sa *SiteAddon) resolveTorrentFile(torrentID string, season, episode int, download bool) (*ts.File, error) {
+func (sa *Addon) resolveTorrentFile(torrentID string, season, episode int, download bool) (*ts.File, error) {
 	tr, err := sa.Torrent(torrentID, download)
 	if err != nil {
 		return nil, fmt.Errorf("failed to retrieve torrent: %w", err)
@@ -250,7 +250,7 @@ func (sa *SiteAddon) resolveTorrentFile(torrentID string, season, episode int, d
 }
 
 // playFileHeadHandler handles the HEAD request for play endpoint
-func (sa *SiteAddon) playFileHeadHandler() gin.HandlerFunc {
+func (sa *Addon) playFileHeadHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		season, _ := strconv.Atoi(c.Param("season"))
 		episode, _ := strconv.Atoi(c.Param("episode"))
@@ -277,7 +277,7 @@ func getReader(file *ts.File, downloadDir string) io.Reader {
 }
 
 // playFileHandler handles the GET request for play endpoint
-func (sa *SiteAddon) playFileHandler() gin.HandlerFunc {
+func (sa *Addon) playFileHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		season, _ := strconv.Atoi(c.Param("season"))
 		episode, _ := strconv.Atoi(c.Param("episode"))

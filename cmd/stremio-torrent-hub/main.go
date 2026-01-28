@@ -36,7 +36,7 @@ func main() {
 					"username": siteConfig.Username,
 					"password": siteConfig.Password,
 				}
-				if err := manager.AddSite(siteConfig.Type, args, addon.SiteConfig{
+				if err := manager.AddAddon(siteConfig.Type, args, addon.Config{
 					Languages:   siteConfig.Languages,
 					Resolutions: siteConfig.Resolutions,
 					Expiration:  siteConfig.Expiration,

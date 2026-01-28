@@ -65,8 +65,8 @@ func (amp *ManagerOptions) baseURL() *url.URL {
 
 // Manager manages multiple SiteAddon instances
 type Manager struct {
-	addons        map[string]*SiteAddon
-	config        map[string]SiteConfig
+	addons        map[string]*Addon
+	config        map[string]Config
 	torrentServer *TorrentServer
 	baseURL       *url.URL
 	port          int
@@ -84,8 +84,8 @@ func NewManager(downloadDir string, options ManagerOptions) (*Manager, error) {
 	server.LoadTorrents()
 
 	return &Manager{
-		addons:        map[string]*SiteAddon{},
-		config:        map[string]SiteConfig{},
+		addons:        map[string]*Addon{},
+		config:        map[string]Config{},
 		torrentServer: server,
 		baseURL:       options.baseURL(),
 		port:          options.port(),
@@ -94,8 +94,8 @@ func NewManager(downloadDir string, options ManagerOptions) (*Manager, error) {
 	}, nil
 }
 
-func (am *Manager) AddSite(name string, args map[string]interface{}, siteConfig SiteConfig) error {
-	addon, err := NewSiteAddon(name, args, &siteConfig, am.torrentServer, am.baseURL.JoinPath(name))
+func (am *Manager) AddAddon(name string, args map[string]interface{}, siteConfig Config) error {
+	addon, err := NewAddon(name, args, &siteConfig, am.torrentServer, am.baseURL.JoinPath(name))
 	if err != nil {
 		return err
 	}
