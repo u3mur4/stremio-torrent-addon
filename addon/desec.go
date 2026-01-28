@@ -51,7 +51,7 @@ func (dm *DesecManager) getCachePath() string {
 }
 
 func (dm *DesecManager) SyncDNS() error {
-	localIP, err := GetLocalIP()
+	localIP, err := LocalIP()
 	if err != nil {
 		logrus.Warnf("Failed to get local IP: %v", err)
 		return err

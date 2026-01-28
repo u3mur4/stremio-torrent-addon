@@ -7,16 +7,12 @@ import (
 	"github.com/u3mur4/stremio-torrent-addon/site/api"
 )
 
-type DescriptionBuilder struct {
+type descriptionBuilder struct {
 	b       strings.Builder
 	written bool
 }
 
-func NewDescriptionBuilder() *DescriptionBuilder {
-	return &DescriptionBuilder{}
-}
-
-func (b *DescriptionBuilder) Separator() *DescriptionBuilder {
+func (b *descriptionBuilder) separator() *descriptionBuilder {
 	if b.written {
 		b.b.WriteString(" | ")
 		b.written = false
@@ -24,7 +20,7 @@ func (b *DescriptionBuilder) Separator() *DescriptionBuilder {
 	return b
 }
 
-func (b *DescriptionBuilder) Res(resolution string) *DescriptionBuilder {
+func (b *descriptionBuilder) res(resolution string) *descriptionBuilder {
 	if resolution != "" {
 		b.b.WriteString("[")
 		b.b.WriteString(resolution)
@@ -34,7 +30,7 @@ func (b *DescriptionBuilder) Res(resolution string) *DescriptionBuilder {
 	return b
 }
 
-func (b *DescriptionBuilder) Size(size int64, isDownloaded bool) *DescriptionBuilder {
+func (b *descriptionBuilder) size(size int64, isDownloaded bool) *descriptionBuilder {
 	if isDownloaded {
 		b.b.WriteString("💾 ")
 	} else {
@@ -45,7 +41,7 @@ func (b *DescriptionBuilder) Size(size int64, isDownloaded bool) *DescriptionBui
 	return b
 }
 
-func (b *DescriptionBuilder) SeedersLeechers(seeders, leechers int) *DescriptionBuilder {
+func (b *descriptionBuilder) seedersLeechers(seeders, leechers int) *descriptionBuilder {
 	b.b.WriteString("👤 S:")
 	b.b.WriteString(strconv.Itoa(seeders))
 	b.b.WriteString(" L:")
@@ -54,7 +50,7 @@ func (b *DescriptionBuilder) SeedersLeechers(seeders, leechers int) *Description
 	return b
 }
 
-func (b *DescriptionBuilder) LineBreak() *DescriptionBuilder {
+func (b *descriptionBuilder) lineBreak() *descriptionBuilder {
 	if b.written {
 		b.b.WriteString("\n")
 		b.written = false
@@ -62,21 +58,13 @@ func (b *DescriptionBuilder) LineBreak() *DescriptionBuilder {
 	return b
 }
 
-func (b *DescriptionBuilder) Whitespace() *DescriptionBuilder {
-	if b.written {
-		b.b.WriteString(" ")
-		b.written = false
-	}
-	return b
-}
-
-func (b *DescriptionBuilder) Title(title string) *DescriptionBuilder {
+func (b *descriptionBuilder) title(title string) *descriptionBuilder {
 	b.b.WriteString(title)
 	b.written = true
 	return b
 }
 
-func (b *DescriptionBuilder) Languages(langs []string) *DescriptionBuilder {
+func (b *descriptionBuilder) languages(langs []string) *descriptionBuilder {
 	for _, lang := range langs {
 		switch lang {
 		case "hun":
@@ -93,16 +81,16 @@ func (b *DescriptionBuilder) Languages(langs []string) *DescriptionBuilder {
 	return b
 }
 
-func (b *DescriptionBuilder) String() string {
+func (b *descriptionBuilder) String() string {
 	return b.b.String()
 }
 
 func BuildDescriptionFromTorrent(torrent api.TorrentInfo, isDownloaded bool) string {
-	b := NewDescriptionBuilder()
-	b.Title(torrent.GetReleaseName()).LineBreak()
-	b.Size(int64(torrent.GetSize()), isDownloaded).Separator()
-	b.Res(torrent.GetResolution()).Separator()
-	b.Languages(torrent.GetLanguages()).Separator()
-	b.SeedersLeechers(torrent.GetSeeders(), torrent.GetLeechers())
+	b := &descriptionBuilder{}
+	b.title(torrent.GetReleaseName()).lineBreak()
+	b.size(int64(torrent.GetSize()), isDownloaded).separator()
+	b.res(torrent.GetResolution()).separator()
+	b.languages(torrent.GetLanguages()).separator()
+	b.seedersLeechers(torrent.GetSeeders(), torrent.GetLeechers())
 	return b.String()
 }

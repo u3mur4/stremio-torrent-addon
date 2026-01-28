@@ -31,7 +31,7 @@ func formatDuration(d time.Duration) string {
 }
 
 func isVideoFile(filename string) bool {
-	return strings.HasPrefix(GetContentTypeFromExtension(filename), "video")
+	return strings.HasPrefix(ContentTypeFromExt(filename), "video")
 }
 
 // FileMeta decouples the logic from the torrent implementation.
@@ -114,7 +114,7 @@ func selectBestVideoFile(files []FileMeta, targetSeason, targetEpisode int) *Fil
 	return largestVideo
 }
 
-func GetContentTypeFromExtension(filename string) string {
+func ContentTypeFromExt(filename string) string {
 	videoExts := map[string]string{
 		".mp4":  "video/mp4",
 		".mkv":  "video/x-matroska",
@@ -160,7 +160,7 @@ func ensureDirExists(path string) error {
 	return nil
 }
 
-func GetLocalIP() (string, error) {
+func LocalIP() (string, error) {
 	addrs, err := net.InterfaceAddrs()
 	if err != nil {
 		return "", err
@@ -211,7 +211,7 @@ func formatTimeUntilDeletion(tr *ts.Torrent, expiration time.Duration, downloadD
 		return ""
 	}
 
-	elapsed := time.Now().Sub(info.ModTime())
+	elapsed := time.Since(info.ModTime())
 	remaining := expiration - elapsed
 
 	return formatDuration(remaining)

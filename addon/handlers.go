@@ -61,7 +61,7 @@ func (sa *Addon) playHeadHandler() gin.HandlerFunc {
 			return
 		}
 		c.Header("Content-Length", fmt.Sprintf("%d", file.Length()))
-		c.Header("Content-Type", GetContentTypeFromExtension(file.DisplayPath()))
+		c.Header("Content-Type", ContentTypeFromExt(file.DisplayPath()))
 	}
 }
 
@@ -80,7 +80,7 @@ func (sa *Addon) playHandler() gin.HandlerFunc {
 		sa.torrentServer.Prioritize(torrentKey)
 		defer sa.torrentServer.Deprioritize(torrentKey)
 
-		contentType := GetContentTypeFromExtension(file.DisplayPath())
+		contentType := ContentTypeFromExt(file.DisplayPath())
 		if start, end, err := setStreamHeaders(c, contentType, file.Length()); err == nil {
 			streamFile(c, reader, start, end)
 		}
