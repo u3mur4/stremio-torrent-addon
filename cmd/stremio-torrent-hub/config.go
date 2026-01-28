@@ -9,7 +9,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-type SiteConfig struct {
+type AddonConfig struct {
 	Type        string        `yaml:"type"`
 	Username    string        `yaml:"username"`
 	Password    string        `yaml:"password"`
@@ -34,16 +34,16 @@ type Config struct {
 	GlobalResolutions []string      `yaml:"resolutions,omitempty"`
 	GlobalExpiration  time.Duration `yaml:"expiration,omitempty"`
 
-	Sites []SiteConfig `yaml:"sites"`
+	Sites []AddonConfig `yaml:"sites"`
 }
 
-func (c *Config) GetSiteConfig(site string) (SiteConfig, error) {
+func (c *Config) GetAddonConfig(site string) (AddonConfig, error) {
 	for _, s := range c.Sites {
 		if s.Type == site {
 			return s, nil
 		}
 	}
-	return SiteConfig{}, fmt.Errorf("site %s config not found", site)
+	return AddonConfig{}, fmt.Errorf("site %s config not found", site)
 }
 
 func (c *Config) ApplyDefaults() {

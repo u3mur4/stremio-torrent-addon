@@ -30,16 +30,16 @@ func main() {
 				panic(err)
 			}
 
-			for _, siteConfig := range cfg.Sites {
+			for _, config := range cfg.Sites {
 				// TODO: handle other params at site args also
 				args := map[string]interface{}{
-					"username": siteConfig.Username,
-					"password": siteConfig.Password,
+					"username": config.Username,
+					"password": config.Password,
 				}
-				if err := manager.AddAddon(siteConfig.Type, args, addon.Config{
-					Languages:   siteConfig.Languages,
-					Resolutions: siteConfig.Resolutions,
-					Expiration:  siteConfig.Expiration,
+				if err := manager.AddAddon(config.Type, args, addon.Config{
+					Languages:   config.Languages,
+					Resolutions: config.Resolutions,
+					Expiration:  config.Expiration,
 				}); err != nil {
 					panic(err)
 				}

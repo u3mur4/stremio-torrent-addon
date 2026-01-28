@@ -94,13 +94,13 @@ func NewManager(downloadDir string, options ManagerOptions) (*Manager, error) {
 	}, nil
 }
 
-func (am *Manager) AddAddon(name string, args map[string]interface{}, siteConfig Config) error {
-	addon, err := NewAddon(name, args, &siteConfig, am.torrentServer, am.baseURL.JoinPath(name))
+func (am *Manager) AddAddon(name string, args map[string]interface{}, config Config) error {
+	addon, err := NewAddon(name, args, &config, am.torrentServer, am.baseURL.JoinPath(name))
 	if err != nil {
 		return err
 	}
 	am.addons[name] = addon
-	am.config[name] = siteConfig
+	am.config[name] = config
 	return nil
 }
 
@@ -197,8 +197,8 @@ func (am *Manager) torrentsWebSocketHandler() gin.HandlerFunc {
 
 func (am *Manager) getSiteExpirations() map[string]time.Duration {
 	siteExpirations := make(map[string]time.Duration)
-	for name, siteConfig := range am.config {
-		expiration := siteConfig.Expiration
+	for name, config := range am.config {
+		expiration := config.Expiration
 		if expiration == 0 {
 			expiration = 7 * 24 * time.Hour
 		}

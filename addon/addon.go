@@ -32,8 +32,8 @@ type Addon struct {
 	baseURL       *url.URL
 }
 
-// NewAddon creates a new SiteAddon instance
-func NewAddon(name string, args map[string]interface{}, siteConfig *Config, torrentServer *TorrentServer, baseURL *url.URL) (*Addon, error) {
+// NewAddon creates a new Addon instance
+func NewAddon(name string, args map[string]interface{}, config *Config, torrentServer *TorrentServer, baseURL *url.URL) (*Addon, error) {
 	// Create site instance
 	s, err := site.New(name, args)
 	if err != nil {
@@ -46,7 +46,7 @@ func NewAddon(name string, args map[string]interface{}, siteConfig *Config, torr
 	return &Addon{
 		site:          s,
 		torrentServer: torrentServer,
-		config:        siteConfig,
+		config:        config,
 		baseURL:       baseURL,
 	}, nil
 }
