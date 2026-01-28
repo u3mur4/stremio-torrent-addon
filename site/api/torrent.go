@@ -151,18 +151,23 @@ func ParseResolution(name string) string {
 }
 
 func ParseLanguages(name string) []string {
-	result := map[string]bool{}
-	title := strings.ToLower(name)
+	supported := map[string]bool{"hun": true, "eng": true, "ger": true, "fr": true}
+	resultMap := map[string]bool{}
 
-	if strings.Contains(title, ".hun") || strings.Contains(title, " hun") || strings.Contains(title, "-hun") {
-		result["hun"] = true
+	// Split by common torrent delimiters: . , - _ [ ] ( ) and space
+	f := func(c rune) bool {
+		return c == '.' || c == ' ' || c == '-' || c == '_' || c == '[' || c == ']' || c == '(' || c == ')'
 	}
-	if strings.Contains(title, ".eng") || strings.Contains(title, " eng") || strings.Contains(title, "-eng") {
-		result["eng"] = true
+	tokens := strings.FieldsFunc(strings.ToLower(name), f)
+
+	for _, token := range tokens {
+		if supported[token] {
+			resultMap[token] = true
+		}
 	}
 
-	languages := make([]string, 0, len(result))
-	for lang := range result {
+	languages := make([]string, 0, len(resultMap))
+	for lang := range resultMap {
 		languages = append(languages, lang)
 	}
 	return languages
