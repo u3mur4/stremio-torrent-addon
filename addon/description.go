@@ -42,9 +42,10 @@ func (b *descriptionBuilder) size(size int64, isDownloaded bool) *descriptionBui
 }
 
 func (b *descriptionBuilder) seedersLeechers(seeders, leechers int) *descriptionBuilder {
-	b.b.WriteString("👤 S:")
+	b.b.WriteString("\u2b06\ufe0f ")
 	b.b.WriteString(strconv.Itoa(seeders))
-	b.b.WriteString(" L:")
+	b.b.WriteString(" ")
+	b.b.WriteString("\u2b07\ufe0f ")
 	b.b.WriteString(strconv.Itoa(leechers))
 	b.written = true
 	return b
