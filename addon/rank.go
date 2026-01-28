@@ -231,8 +231,3 @@ func sizeScore(size int) int {
 		return 0 // Very large files least preferred
 	}
 }
-
-// ScoreTorrent is exported for testing/debugging purposes.
-func ScoreTorrent(t api.TorrentInfo, req RankingRequest) score {
-	return newRanker(req).score(t)
-}
