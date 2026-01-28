@@ -568,7 +568,7 @@
 			setText(elements.torrentCount, data.torrentCount || 0);
 		};
 
-		// Update torrent list
+		// Update torrent list - uses diffing to preserve hover state
 		const updateTorrentList = (torrents) => {
 			if (!elements.list) return;
 
@@ -577,7 +577,82 @@
 				return;
 			}
 
-			elements.list.innerHTML = torrents.map(createTorrentCard).join('');
+			// Get existing cards by name for comparison
+			const existingCards = new Map();
+			elements.list.querySelectorAll('.torrent-card').forEach(card => {
+				const name = card.dataset.name;
+				if (name) existingCards.set(name, card);
+			});
+
+			// Track which cards we've processed to detect removed ones
+			const processedNames = new Set();
+
+			// Update or create cards in order
+			torrents.forEach((t, index) => {
+				const name = t.name;
+				processedNames.add(name);
+				const existing = existingCards.get(name);
+				const currentAtIndex = elements.list.children[index];
+
+				if (existing) {
+					// Update existing card in place
+					updateTorrentCard(existing, t);
+					// Only move if position changed
+					if (currentAtIndex !== existing) {
+						elements.list.insertBefore(existing, currentAtIndex || null);
+					}
+					existingCards.delete(name);
+				} else {
+					// Create new card
+					const wrapper = document.createElement('div');
+					wrapper.innerHTML = createTorrentCard(t);
+					const newCard = wrapper.firstElementChild;
+					elements.list.insertBefore(newCard, currentAtIndex || null);
+				}
+			});
+
+			// Remove cards that no longer exist
+			existingCards.forEach((card, name) => {
+				if (!processedNames.has(name)) {
+					card.remove();
+				}
+			});
+		};
+
+		// Update an existing torrent card's content without replacing the element
+		const updateTorrentCard = (card, t) => {
+			const stateClass = STATE_CLASSES[t.state?.toLowerCase()] || STATE_CLASSES.idle;
+			const isComplete = t.progress >= 100;
+			const progress = Math.max(0, Math.min(100, t.progress || 0)).toFixed(1);
+
+			// Update state badge
+			const badge = card.querySelector('.state-badge');
+			if (badge) {
+				badge.className = `state-badge ${stateClass}`;
+				badge.textContent = t.state;
+			}
+
+			// Update progress bar
+			const fill = card.querySelector('.progress__fill');
+			if (fill) {
+				fill.style.width = `${progress}%`;
+				fill.classList.toggle('progress__fill--complete', isComplete);
+			}
+
+			// Update progress text
+			const progressText = card.querySelector('.progress__text');
+			if (progressText) {
+				const spans = progressText.querySelectorAll('span');
+				if (spans[0]) spans[0].textContent = `${t.downloaded} / ${t.size}`;
+				if (spans[1]) spans[1].textContent = t.progressStr;
+			}
+
+			// Update stats
+			const stats = card.querySelectorAll('.torrent-stat__value');
+			const statValues = [t.downloadSpeed, t.uploadSpeed, t.peers, t.seeds, t.eta, t.timeUntilDeletion];
+			stats.forEach((el, i) => {
+				if (el && statValues[i] != null) el.textContent = statValues[i];
+			});
 		};
 
 		// WebSocket connection manager
