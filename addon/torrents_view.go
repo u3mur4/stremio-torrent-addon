@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -46,6 +47,9 @@ func createTorrentsView(torrents map[TorrentKey]*ts.Torrent, siteExpiration map[
 	for key, tr := range torrents {
 		infos = append(infos, buildTorrentRow(key, tr, siteExpiration, downloadDir))
 	}
+	sort.Slice(infos, func(i, j int) bool {
+		return strings.ToLower(infos[i].Name) < strings.ToLower(infos[j].Name)
+	})
 	return infos
 }
 
