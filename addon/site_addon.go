@@ -125,7 +125,7 @@ func (sa *SiteAddon) Search(request api.SearchRequest) ([]Stream, error) {
 
 	streams := make([]Stream, 0, len(results))
 	for _, result := range results {
-		url, err := sa.makePlayURL(result.GetID(), request.Season, request.Episode)
+		url, err := sa.buildStreamURL(result.GetID(), request.Season, request.Episode)
 		if err != nil {
 			logrus.WithError(err).Error("Failed to make play URL")
 			continue
@@ -154,8 +154,8 @@ func (sa *SiteAddon) Torrent(torrentID string, download bool) (*ts.Torrent, erro
 	return sa.torrentServer.Add(key, torrentReader)
 }
 
-// makePlayURL creates a play URL for streaming
-func (sa *SiteAddon) makePlayURL(resultID string, season, episode int) (string, error) {
+// buildStreamURL creates a play URL for streaming
+func (sa *SiteAddon) buildStreamURL(resultID string, season, episode int) (string, error) {
 	u := *sa.baseURL
 
 	pathParts := []string{u.Path, "play", resultID}
@@ -178,18 +178,18 @@ func (sa *SiteAddon) makePlayURL(resultID string, season, episode int) (string, 
 
 // RegisterRoutes registers the routes for this site addon
 func (sa *SiteAddon) RegisterRoutes(router *gin.RouterGroup) {
-	router.GET("/manifest.json", sa.handleManifest())
-	router.GET("/stream/:type/:id", sa.handleStream())
-	router.HEAD("/play/:torrent_id", sa.handlePlayHead())
-	router.GET("/play/:torrent_id", sa.handlePlayGet())
-	router.HEAD("/play/:torrent_id/:season", sa.handlePlayHead())
-	router.GET("/play/:torrent_id/:season", sa.handlePlayGet())
-	router.HEAD("/play/:torrent_id/:season/:episode", sa.handlePlayHead())
-	router.GET("/play/:torrent_id/:season/:episode", sa.handlePlayGet())
+	router.GET("/manifest.json", sa.manifestHandler())
+	router.GET("/stream/:type/:id", sa.streamListHandler())
+	router.HEAD("/play/:torrent_id", sa.playFileHeadHandler())
+	router.GET("/play/:torrent_id", sa.playFileHandler())
+	router.HEAD("/play/:torrent_id/:season", sa.playFileHeadHandler())
+	router.GET("/play/:torrent_id/:season", sa.playFileHandler())
+	router.HEAD("/play/:torrent_id/:season/:episode", sa.playFileHeadHandler())
+	router.GET("/play/:torrent_id/:season/:episode", sa.playFileHandler())
 }
 
-// handleManifest handles the manifest request
-func (sa *SiteAddon) handleManifest() gin.HandlerFunc {
+// manifestHandler handles the manifest request
+func (sa *SiteAddon) manifestHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		manifest, err := sa.Manifest()
 		if err != nil {
@@ -214,8 +214,8 @@ func parseStreamID(id string) (imdbID string, season, episode int) {
 	return parts[0], season, episode
 }
 
-// handleStream handles the stream request
-func (sa *SiteAddon) handleStream() gin.HandlerFunc {
+// streamListHandler handles the stream request
+func (sa *SiteAddon) streamListHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		imdbID, season, episode := parseStreamID(c.Param("id"))
 		req := api.SearchRequest{
@@ -233,8 +233,8 @@ func (sa *SiteAddon) handleStream() gin.HandlerFunc {
 	}
 }
 
-// getTorrentFile retrieves a torrent file
-func (sa *SiteAddon) getTorrentFile(torrentID string, season, episode int, download bool) (*ts.File, error) {
+// resolveTorrentFile retrieves a torrent file
+func (sa *SiteAddon) resolveTorrentFile(torrentID string, season, episode int, download bool) (*ts.File, error) {
 	tr, err := sa.Torrent(torrentID, download)
 	if err != nil {
 		return nil, fmt.Errorf("failed to retrieve torrent: %w", err)
@@ -249,12 +249,12 @@ func (sa *SiteAddon) getTorrentFile(torrentID string, season, episode int, downl
 	return file.Original, nil
 }
 
-// handlePlayHead handles the HEAD request for play endpoint
-func (sa *SiteAddon) handlePlayHead() gin.HandlerFunc {
+// playFileHeadHandler handles the HEAD request for play endpoint
+func (sa *SiteAddon) playFileHeadHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		season, _ := strconv.Atoi(c.Param("season"))
 		episode, _ := strconv.Atoi(c.Param("episode"))
-		file, err := sa.getTorrentFile(c.Param("torrent_id"), season, episode, false)
+		file, err := sa.resolveTorrentFile(c.Param("torrent_id"), season, episode, false)
 		if err != nil {
 			c.JSON(500, gin.H{"error": err.Error()})
 			return
@@ -276,12 +276,12 @@ func getReader(file *ts.File, downloadDir string) io.Reader {
 	return file.NewReader()
 }
 
-// handlePlayGet handles the GET request for play endpoint
-func (sa *SiteAddon) handlePlayGet() gin.HandlerFunc {
+// playFileHandler handles the GET request for play endpoint
+func (sa *SiteAddon) playFileHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		season, _ := strconv.Atoi(c.Param("season"))
 		episode, _ := strconv.Atoi(c.Param("episode"))
-		file, err := sa.getTorrentFile(c.Param("torrent_id"), season, episode, true)
+		file, err := sa.resolveTorrentFile(c.Param("torrent_id"), season, episode, true)
 		if err != nil {
 			c.JSON(500, gin.H{"error": err.Error()})
 			return

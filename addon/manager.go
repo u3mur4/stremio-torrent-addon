@@ -115,8 +115,8 @@ func (am *AddonManager) Router() *gin.Engine {
 	}
 
 	// Global torrents endpoint
-	engine.GET("/torrents", am.handleTorrents())
-	engine.GET("/torrents/ws", am.handleTorrentsWebSocket())
+	engine.GET("/torrents", am.torrentsPageHandler())
+	engine.GET("/torrents/ws", am.torrentsWebSocketHandler())
 
 	return engine
 }
@@ -175,8 +175,8 @@ func (am *AddonManager) runWithSSL(sslManager *SSLManager, addr string) error {
 	return am.Router().RunTLS(addr, certPath, keyPath)
 }
 
-// handleTorrents handles the global torrents endpoint
-func (am *AddonManager) handleTorrents() gin.HandlerFunc {
+// torrentsPageHandler handles the global torrents endpoint
+func (am *AddonManager) torrentsPageHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		data := am.getTorrentsData()
 		c.Header("Content-Type", "text/html; charset=utf-8")
@@ -190,8 +190,8 @@ func (am *AddonManager) handleTorrents() gin.HandlerFunc {
 	}
 }
 
-// handleTorrentsWebSocket handles real-time torrent updates via WebSocket
-func (am *AddonManager) handleTorrentsWebSocket() gin.HandlerFunc {
+// torrentsWebSocketHandler handles real-time torrent updates via WebSocket
+func (am *AddonManager) torrentsWebSocketHandler() gin.HandlerFunc {
 	return handleTorrentsWebSocket(am.getTorrentsData)
 }
 
