@@ -78,10 +78,11 @@ type Manager struct {
 func NewManager(downloadDir string, options ManagerOptions) (*Manager, error) {
 	server, err := NewTorrentServer(downloadDir, options.cacheDir())
 	if err != nil {
-		logrus.Fatalf("Failed to create torrent server: %v", err)
-		return nil, err
+		return nil, fmt.Errorf("failed to create torrent server: %w", err)
 	}
-	server.LoadTorrents()
+	if err := server.LoadTorrents(); err != nil {
+		logrus.WithError(err).Warn("failed to load some torrents")
+	}
 
 	return &Manager{
 		addons:        map[string]*Addon{},

@@ -42,6 +42,7 @@ type SSLManager struct {
 	certDir     string
 	certEmail   string
 	dnsProvider challenge.Provider
+	log         *logrus.Entry
 }
 
 func NewSSLManager(baseURL *url.URL, dnsProvider challenge.Provider, certEmail string, certDir string) (*SSLManager, error) {
@@ -80,18 +81,17 @@ func NewSSLManager(baseURL *url.URL, dnsProvider challenge.Provider, certEmail s
 		dnsProvider: dnsProvider,
 		certDir:     certDir,
 		certEmail:   certEmail,
+		log:         logrus.WithField("component", "ssl"),
 	}, nil
 }
 
 func (sm *SSLManager) Update() error {
-
 	if !sm.CertExistsAndValid() {
-		logrus.Info("Obtaining new certificate...")
+		sm.log.WithField("domain", sm.domain).Info("obtaining new certificate")
 		if err := sm.ObtainCert(); err != nil {
 			return fmt.Errorf("failed to obtain certificate: %w", err)
 		}
 	}
-
 	return nil
 }
 
@@ -108,20 +108,22 @@ func (sm *SSLManager) CertExistsAndValid() bool {
 
 	block, _ := pem.Decode(content)
 	if block == nil {
-		logrus.Errorf("failed to decode PEM block in %s", certPath)
+		sm.log.WithField("path", certPath).Error("failed to decode PEM block")
 		return false
 	}
 
 	cert, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
-		logrus.Errorf("failed to parse certificate in %s: %v", certPath, err)
+		sm.log.WithError(err).WithField("path", certPath).Error("failed to parse certificate")
 		return false
 	}
 
-	// Check if it expires in less than configured days
 	expiryLimit := time.Now().AddDate(0, 0, certExpiryDays)
 	if cert.NotAfter.Before(expiryLimit) {
-		logrus.Warnf("Certificate %s expires soon: %v (limit: %d days)", certPath, cert.NotAfter, certExpiryDays)
+		sm.log.WithFields(logrus.Fields{
+			"expires": cert.NotAfter,
+			"days":    certExpiryDays,
+		}).Warn("certificate expires soon, will renew")
 		return false
 	}
 
@@ -202,7 +204,7 @@ func (sm *SSLManager) StartRenewalLoop(ctx context.Context) {
 		case <-ticker.C:
 			if !sm.CertExistsAndValid() {
 				if err := sm.ObtainCert(); err != nil {
-					logrus.Errorf("Certificate renewal failed for %s: %v", sm.domain, err)
+					sm.log.WithError(err).Error("certificate renewal failed")
 				}
 			}
 		}
@@ -219,7 +221,7 @@ func (sm *SSLManager) registerUser(client *lego.Client, user *MyUser) error {
 }
 
 func (sm *SSLManager) obtainCert() (*certificate.Resource, error) {
-	logrus.Infof("Obtaining certificate for %s", sm.domain)
+	sm.log.WithField("domain", sm.domain).Info("requesting certificate from Let's Encrypt")
 
 	user, err := sm.createACMEUser()
 	if err != nil {

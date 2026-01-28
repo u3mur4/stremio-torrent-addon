@@ -24,6 +24,7 @@ type Addon struct {
 	torrentServer *TorrentServer
 	config        *Config
 	baseURL       *url.URL
+	log           *logrus.Entry
 }
 
 // NewAddon creates a new Addon instance
@@ -40,6 +41,7 @@ func NewAddon(name string, args map[string]interface{}, config *Config, torrentS
 		torrentServer: torrentServer,
 		config:        config,
 		baseURL:       baseURL,
+		log:           logrus.WithField("site", name),
 	}, nil
 }
 
@@ -117,7 +119,7 @@ func (sa *Addon) Search(request api.SearchRequest) ([]Stream, error) {
 	for _, result := range results {
 		streamURL, err := sa.buildStreamURL(result.GetID(), request.Season, request.Episode)
 		if err != nil {
-			logrus.WithError(err).Error("Failed to make play URL")
+			sa.log.WithError(err).WithField("torrent_id", result.GetID()).Warn("failed to build stream URL")
 			continue
 		}
 		streams = append(streams, Stream{
@@ -126,6 +128,12 @@ func (sa *Addon) Search(request api.SearchRequest) ([]Stream, error) {
 			BehaviorHints: StreamBehaviorHints{NotWebReady: true},
 		})
 	}
+
+	sa.log.WithFields(logrus.Fields{
+		"imdb_id": request.ImdbID,
+		"results": len(streams),
+	}).Debug("search completed")
+
 	return streams, nil
 }
 

@@ -6,8 +6,6 @@ import (
 	"io"
 	"sync"
 	"time"
-
-	"github.com/sirupsen/logrus"
 )
 
 // CacheEntry wraps the result and the expiration time, now generic
@@ -35,40 +33,31 @@ func NewMemoryCache[T any]() *MemoryCache[T] {
 	}
 }
 
-// GetOrFetch function that caches results for 1 hour, now generic and with eviction if limit is reached
+// GetOrFetch returns cached result or fetches and caches a new one
 func (sc *MemoryCache[T]) GetOrFetch(key string, fetcher func() (T, error)) (T, error) {
 	sc.mu.Lock()
 	defer sc.mu.Unlock()
 
-	log := logrus.WithField("key", key).WithField("cache", "memory")
-
-	// Check if the result exists in cache and is still valid
 	if cached, found := sc.cache[key]; found && time.Now().Before(cached.Expiration) {
-		log.Debug("cache hit")
 		return cached.Result, nil
 	}
 
-	// Cache miss, fetch new result using the provided fetcher function
 	result, err := fetcher()
 	if err != nil {
 		return result, err
 	}
 
-	// Evict the oldest entry if we are at the limit
 	if len(sc.order) >= sc.Limit {
 		oldestKey := sc.order[0]
-		delete(sc.cache, oldestKey) // Remove the oldest entry from the cache
-		sc.order = sc.order[1:]     // Remove the oldest key from the order slice
-		log.Debug("evicted oldest entry")
+		delete(sc.cache, oldestKey)
+		sc.order = sc.order[1:]
 	}
 
-	// Store the new result in cache
 	sc.cache[key] = CacheEntry[T]{
 		Result:     result,
 		Expiration: time.Now().Add(sc.Expiration),
 	}
-	log.Debug("new entry")
-	sc.order = append(sc.order, key) // Add the new key to the end of the order slice
+	sc.order = append(sc.order, key)
 
 	return result, nil
 }

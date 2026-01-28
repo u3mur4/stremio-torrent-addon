@@ -123,12 +123,12 @@ func parseStreamID(id string) (imdbID string, season, episode int) {
 func getReader(file *ts.File, downloadDir string) io.ReadCloser {
 	localFilePath := path.Join(downloadDir, file.Path())
 	if info, err := os.Stat(localFilePath); err == nil && info.Size() == file.Length() {
-		logrus.WithField("local_path", localFilePath).Info("Streaming from local file")
 		if f, err := os.Open(localFilePath); err == nil {
+			logrus.WithField("path", localFilePath).Debug("streaming from local file")
 			return f
 		}
 	}
-	logrus.Info("Streaming from torrent client")
+	logrus.WithField("path", file.DisplayPath()).Debug("streaming from torrent client")
 	return file.NewReader()
 }
 
@@ -210,14 +210,13 @@ func streamFile(c *gin.Context, r io.Reader, start, end int64) {
 	}
 
 	c.Stream(func(w io.Writer) bool {
-		written, err := io.CopyN(w, r, end-start+1)
-		if err != nil {
+		_, err := io.CopyN(w, r, end-start+1)
+		if err != nil && err != io.EOF {
 			if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
-				logrus.WithField("written", written).Warn("Stream timeout")
-			} else if err != io.EOF {
-				logrus.WithError(err).WithField("written", written).Info("stream stopped abruptly")
+				logrus.Debug("stream timeout, client disconnected")
+			} else {
+				logrus.WithError(err).Debug("stream interrupted")
 			}
-			return false
 		}
 		return false
 	})

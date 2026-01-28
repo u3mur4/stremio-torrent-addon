@@ -40,6 +40,7 @@ type TorrentServer struct {
 	DownloadDir    string
 	storeDir       string
 	mu             sync.Mutex
+	log            *logrus.Entry
 }
 
 func newTorrentClientConfig(downloadsDir string, listenPort int, seed bool) *torrent.ClientConfig {
@@ -77,6 +78,7 @@ func NewTorrentServer(downloadsDir, cacheDir string) (*TorrentServer, error) {
 		ActiveStreams:  map[TorrentKey]int{},
 		DownloadDir:    downloadsDir,
 		storeDir:       storeDir,
+		log:            logrus.WithField("component", "torrent"),
 	}, nil
 }
 
@@ -136,12 +138,15 @@ func (s *TorrentServer) add(key TorrentKey, torrentPath string, download bool) (
 		return nil, err
 	}
 	<-tr.GotInfo()
-	logrus.WithField("key", key).Debug("new torrent added")
 
 	if download {
 		s.mu.Lock()
 		s.TorrentsCache[key] = tr
 		s.mu.Unlock()
+		s.log.WithFields(logrus.Fields{
+			"key":  key,
+			"name": tr.Name(),
+		}).Info("torrent added")
 		go tr.DownloadAll()
 	}
 
@@ -214,14 +219,13 @@ func (s *TorrentServer) cleanupExpired(siteExpirations map[string]time.Duration)
 		filePath := filepath.Join(s.DownloadDir, files[0].Path())
 		info, err := os.Stat(filePath)
 		if err != nil {
-			logrus.WithError(err).WithField("key", key).Warn("failed to stat torrent file for cleanup")
 			continue
 		}
 
 		if now.Sub(info.ModTime()) > expiration {
-			logrus.WithField("key", key).Info("deleting expired torrent")
+			s.log.WithField("key", key).Info("deleting expired torrent")
 			if err := s.Delete(key); err != nil {
-				logrus.WithError(err).WithField("key", key).Warn("failed to delete expired torrent")
+				s.log.WithError(err).WithField("key", key).Warn("failed to delete torrent")
 			}
 		}
 	}
@@ -241,7 +245,7 @@ func (s *TorrentServer) LoadTorrents() error {
 		keyStr := strings.TrimSuffix(file.Name(), ".torrent")
 		key, err := ParseTorrentKey(keyStr)
 		if err != nil {
-			logrus.WithError(err).WithField("key", keyStr).Warn("skipping invalid torrent key in store")
+			s.log.WithError(err).WithField("file", file.Name()).Warn("skipping invalid torrent file")
 			continue
 		}
 
@@ -287,12 +291,12 @@ func (s *TorrentServer) syncTorrentsState() {
 
 		if anyActive && !isActive {
 			if !paused {
-				logrus.WithField("key", k).Info("pausing background torrent")
+				s.log.WithField("key", k).Debug("pausing background torrent")
 				s.PausedTorrents[k] = tr.SetMaxEstablishedConns(0)
 			}
 		} else {
 			if paused {
-				logrus.WithField("key", k).Info("resuming torrent")
+				s.log.WithField("key", k).Debug("resuming torrent")
 				tr.SetMaxEstablishedConns(oldLimit)
 				delete(s.PausedTorrents, k)
 			}

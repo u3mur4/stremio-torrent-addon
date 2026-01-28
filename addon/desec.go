@@ -27,12 +27,14 @@ const (
 type DesecManager struct {
 	token  string
 	domain string
+	log    *logrus.Entry
 }
 
 func NewDesecManager(token, domain string) *DesecManager {
 	return &DesecManager{
 		token:  token,
 		domain: domain,
+		log:    logrus.WithField("component", "desec"),
 	}
 }
 
@@ -53,16 +55,13 @@ func (dm *DesecManager) getCachePath() string {
 func (dm *DesecManager) SyncDNS() error {
 	localIP, err := LocalIP()
 	if err != nil {
-		logrus.Warnf("Failed to get local IP: %v", err)
 		return err
 	}
-
-	logger := logrus.WithField("ip", localIP)
 
 	cachePath := dm.getCachePath()
 	if cachedIP, err := os.ReadFile(cachePath); err == nil {
 		if string(cachedIP) == localIP {
-			logger.Info("IP hasn't changed, skipping deSEC update")
+			dm.log.WithField("ip", localIP).Debug("IP unchanged, skipping DNS update")
 			return nil
 		}
 	}
@@ -72,17 +71,17 @@ func (dm *DesecManager) SyncDNS() error {
 	}
 
 	if err := os.WriteFile(cachePath, []byte(localIP), 0644); err != nil {
-		logger.WithError(err).Warn("Failed to update IP cache file")
+		dm.log.WithError(err).Warn("failed to cache IP")
 	}
 
 	return nil
 }
 
 func (dm *DesecManager) UpdateDeSECDNS(ip string) error {
-	logrus.WithFields(logrus.Fields{
+	dm.log.WithFields(logrus.Fields{
 		"domain": dm.domain,
 		"ip":     ip,
-	}).Info("Updating deSEC DNS record")
+	}).Info("updating DNS record")
 
 	apex, subname, err := parseDomain(dm.domain)
 	if err != nil {
