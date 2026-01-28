@@ -296,8 +296,8 @@ func (sa *SiteAddon) playFileHandler() gin.HandlerFunc {
 		sa.torrentServer.Prioritize(torrentKey)
 		defer sa.torrentServer.Deprioritize(torrentKey)
 
-		if start, end, err := handleRangeHeader(c, fileLength); err == nil {
-			streamReader(c, reader, contentType, start, end, fileLength)
+		if start, end, err := setStreamHeaders(c, contentType, fileLength); err == nil {
+			streamFile(c, reader, start, end)
 		}
 	}
 }

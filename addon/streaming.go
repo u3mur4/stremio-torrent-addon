@@ -13,38 +13,78 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-func parseRangeHeader(header string, fileSize int64) (int64, int64, error) {
-	if !strings.HasPrefix(header, "bytes=") {
-		return 0, 0, errors.New("invalid range header")
+func parseRangeHeader(header string, fileLength int64) (int64, int64, error) {
+	if header == "" {
+		return 0, 0, errors.New("no range header")
 	}
-	parts := strings.Split(header[6:], "-")
+
+	if !strings.HasPrefix(header, "bytes=") {
+		return 0, 0, errors.New("invalid range prefix")
+	}
+
+	parts := strings.SplitN(header[6:], "-", 2)
 	if len(parts) != 2 {
 		return 0, 0, errors.New("invalid range format")
 	}
-	start, _ := strconv.ParseInt(parts[0], 10, 64)
-	end := fileSize - 1
-	if parts[1] != "" {
-		end, _ = strconv.ParseInt(parts[1], 10, 64)
+
+	var start, end int64
+	var err error
+
+	if parts[0] == "" {
+		// Suffix range: -500 (last 500 bytes)
+		i, err := strconv.ParseInt(parts[1], 10, 64)
+		if err != nil {
+			return 0, 0, err
+		}
+		start = fileLength - i
+		if start < 0 {
+			start = 0
+		}
+		end = fileLength - 1
+	} else {
+		start, err = strconv.ParseInt(parts[0], 10, 64)
+		if err != nil {
+			return 0, 0, err
+		}
+		if parts[1] == "" {
+			end = fileLength - 1
+		} else {
+			end, err = strconv.ParseInt(parts[1], 10, 64)
+			if err != nil {
+				return 0, 0, err
+			}
+		}
 	}
+
+	if start > end || start >= fileLength {
+		return 0, 0, errors.New("requested range not satisfiable")
+	}
+
+	if end >= fileLength {
+		end = fileLength - 1
+	}
+
 	return start, end, nil
 }
 
-func handleRangeHeader(c *gin.Context, fileLength int64) (int64, int64, error) {
+func setStreamHeaders(c *gin.Context, contentType string, fileLength int64) (int64, int64, error) {
 	start, end, err := parseRangeHeader(c.GetHeader("Range"), fileLength)
 	if err != nil {
 		c.Header("Content-Range", fmt.Sprintf("bytes */%d", fileLength))
 		c.Status(http.StatusRequestedRangeNotSatisfiable)
+		return 0, 0, err
 	}
-	return start, end, err
-}
 
-func streamReader(c *gin.Context, r io.Reader, contentType string, start, end int64, fileLength int64) {
 	c.Header("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, fileLength))
 	c.Header("Accept-Ranges", "bytes")
 	c.Header("Content-Length", fmt.Sprintf("%d", end-start+1))
 	c.Header("Content-Type", contentType)
 	c.Status(http.StatusPartialContent)
 
+	return start, end, nil
+}
+
+func streamFile(c *gin.Context, r io.Reader, start, end int64) {
 	if seeker, ok := r.(io.Seeker); ok {
 		seeker.Seek(start, io.SeekStart)
 	}
