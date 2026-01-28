@@ -124,7 +124,7 @@ func getReader(file *ts.File, downloadDir string) io.ReadCloser {
 	localFilePath := path.Join(downloadDir, file.Path())
 	if info, err := os.Stat(localFilePath); err == nil && info.Size() == file.Length() {
 		if f, err := os.Open(localFilePath); err == nil {
-			logrus.WithField("path", localFilePath).Debug("streaming from local file")
+			logrus.WithField("path", file.DisplayPath()).Debug("streaming from local file")
 			return f
 		}
 	}
