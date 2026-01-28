@@ -67,7 +67,6 @@ func (dm *DesecManager) SyncDNS() error {
 		}
 	}
 
-	logger.Info("Updating deSEC DNS record...")
 	if err := dm.UpdateDeSECDNS(localIP); err != nil {
 		return err
 	}
@@ -90,16 +89,18 @@ func (dm *DesecManager) UpdateDeSECDNS(ip string) error {
 		return fmt.Errorf("failed to parse domain: %w", err)
 	}
 
-	payload := struct {
+	payload := []struct {
 		SubName string   `json:"subname"`
 		Type    string   `json:"type"`
 		Records []string `json:"records"`
 		TTL     int      `json:"ttl"`
 	}{
-		SubName: subname,
-		Type:    "A",
-		Records: []string{ip},
-		TTL:     desecTTL,
+		{
+			SubName: subname,
+			Type:    "A",
+			Records: []string{ip},
+			TTL:     desecTTL,
+		},
 	}
 
 	path := fmt.Sprintf("/domains/%s/rrsets/", apex)
