@@ -240,8 +240,8 @@ func (sa *SiteAddon) resolveTorrentFile(torrentID string, season, episode int, d
 		return nil, fmt.Errorf("failed to retrieve torrent: %w", err)
 	}
 
-	meta := getFileMeta(tr)
-	file := selectBestFile(meta, season, episode)
+	meta := extractFileMetadata(tr)
+	file := selectBestVideoFile(meta, season, episode)
 	if file == nil {
 		return nil, errors.New("file not found in torrent")
 	}

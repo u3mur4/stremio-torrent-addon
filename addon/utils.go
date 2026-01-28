@@ -42,8 +42,8 @@ type FileMeta struct {
 	Original *ts.File
 }
 
-// getFileMeta extracts the necessary data from the torrent
-func getFileMeta(tr *ts.Torrent) []FileMeta {
+// extractFileMetadata extracts the necessary data from the torrent
+func extractFileMetadata(tr *ts.Torrent) []FileMeta {
 	files := tr.Files()
 	meta := make([]FileMeta, 0, len(files))
 
@@ -57,7 +57,7 @@ func getFileMeta(tr *ts.Torrent) []FileMeta {
 	return meta
 }
 
-func selectBestFile(files []FileMeta, targetSeason, targetEpisode int) *FileMeta {
+func selectBestVideoFile(files []FileMeta, targetSeason, targetEpisode int) *FileMeta {
 	count := len(files)
 	if count == 0 {
 		return nil
