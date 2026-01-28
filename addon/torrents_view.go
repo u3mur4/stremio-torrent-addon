@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -102,13 +100,6 @@ func buildTorrentRow(key TorrentKey, tr *ts.Torrent, siteExpiration map[string]t
 	}
 }
 
-func formatSpeed(bytesPerSec int64) string {
-	if bytesPerSec <= 0 {
-		return "0 B/s"
-	}
-	return formatBytes(bytesPerSec) + "/s"
-}
-
 func calculateETA(tr *ts.Torrent) string {
 	if tr.Info() == nil {
 		return "∞"
@@ -127,38 +118,6 @@ func calculateETA(tr *ts.Torrent) string {
 
 	seconds := remaining / speed
 	return formatDuration(time.Duration(seconds) * time.Second)
-}
-
-func formatState(tr *ts.Torrent) string {
-	if tr.Complete().Bool() {
-		if tr.Seeding() {
-			return "Seeding"
-		}
-		return "Complete"
-	}
-
-	stats := tr.Stats()
-	if stats.ActivePeers == 0 {
-		return "Idle"
-	}
-	return "Downloading"
-}
-
-func formatTimeUntilDeletion(tr *ts.Torrent, expiration time.Duration, downloadDir string) string {
-	files := tr.Files()
-	if len(files) == 0 {
-		return ""
-	}
-	filePath := filepath.Join(downloadDir, files[0].Path())
-	info, err := os.Stat(filePath)
-	if err != nil {
-		return ""
-	}
-
-	elapsed := time.Now().Sub(info.ModTime())
-	remaining := expiration - elapsed
-
-	return formatDuration(remaining)
 }
 
 var upgrader = websocket.Upgrader{

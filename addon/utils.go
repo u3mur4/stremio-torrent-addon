@@ -39,7 +39,7 @@ func isVideoFile(filename string) bool {
 type FileMeta struct {
 	Path     string
 	Size     int64
-	Original *ts.File 
+	Original *ts.File
 }
 
 // getFileMeta extracts the necessary data from the torrent
@@ -176,4 +176,43 @@ func GetLocalIP() (string, error) {
 		}
 	}
 	return "", fmt.Errorf("no local IP address found")
+}
+
+func formatSpeed(bytesPerSec int64) string {
+	if bytesPerSec <= 0 {
+		return "0 B/s"
+	}
+	return formatBytes(bytesPerSec) + "/s"
+}
+
+func formatState(tr *ts.Torrent) string {
+	if tr.Complete().Bool() {
+		if tr.Seeding() {
+			return "Seeding"
+		}
+		return "Complete"
+	}
+
+	stats := tr.Stats()
+	if stats.ActivePeers == 0 {
+		return "Idle"
+	}
+	return "Downloading"
+}
+
+func formatTimeUntilDeletion(tr *ts.Torrent, expiration time.Duration, downloadDir string) string {
+	files := tr.Files()
+	if len(files) == 0 {
+		return ""
+	}
+	filePath := filepath.Join(downloadDir, files[0].Path())
+	info, err := os.Stat(filePath)
+	if err != nil {
+		return ""
+	}
+
+	elapsed := time.Now().Sub(info.ModTime())
+	remaining := expiration - elapsed
+
+	return formatDuration(remaining)
 }
