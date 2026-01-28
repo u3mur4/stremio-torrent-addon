@@ -38,7 +38,7 @@ type TorrentServer struct {
 	PausedTorrents map[TorrentKey]int
 	ActiveStreams  map[TorrentKey]int
 	DownloadDir    string
-	store          Store
+	storeDir       string
 	mu             sync.Mutex
 }
 
@@ -56,8 +56,12 @@ func newTorrentClientConfig(downloadsDir string, listenPort int, seed bool) *tor
 }
 
 func NewTorrentServer(downloadsDir, cacheDir string) (*TorrentServer, error) {
-	err := ensureDirExists(downloadsDir)
-	if err != nil {
+	if err := ensureDirExists(downloadsDir); err != nil {
+		return nil, err
+	}
+
+	storeDir := filepath.Join(cacheDir, "active")
+	if err := ensureDirExists(storeDir); err != nil {
 		return nil, err
 	}
 
@@ -66,21 +70,14 @@ func NewTorrentServer(downloadsDir, cacheDir string) (*TorrentServer, error) {
 		return nil, err
 	}
 
-	store, err := LoadFileStore(filepath.Join(cacheDir, "active"))
-	if err != nil {
-		return nil, err
-	}
-
-	server := &TorrentServer{
+	return &TorrentServer{
 		client:         client,
 		TorrentsCache:  map[TorrentKey]*torrent.Torrent{},
 		PausedTorrents: map[TorrentKey]int{},
 		ActiveStreams:  map[TorrentKey]int{},
 		DownloadDir:    downloadsDir,
-		store:          store,
-	}
-
-	return server, nil
+		storeDir:       storeDir,
+	}, nil
 }
 
 func (s *TorrentServer) GetTorrent(key TorrentKey) (*torrent.Torrent, error) {
@@ -119,8 +116,14 @@ func (s *TorrentServer) Info(key TorrentKey, data io.Reader) (*torrent.Torrent, 
 
 // Add adds torrent and downloads it
 func (s *TorrentServer) Add(key TorrentKey, data io.Reader) (*torrent.Torrent, error) {
-	torrentPath, err := s.store.Save(key.String(), data)
+	torrentPath := filepath.Join(s.storeDir, key.String()+".torrent")
+	file, err := os.Create(torrentPath)
 	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+
+	if _, err := io.Copy(file, data); err != nil {
 		return nil, err
 	}
 
@@ -157,8 +160,8 @@ func (s *TorrentServer) Delete(key TorrentKey) error {
 	t.Drop()
 	delete(s.TorrentsCache, key)
 
-	err = s.store.Delete(key.String())
-	if err != nil {
+	torrentPath := filepath.Join(s.storeDir, key.String()+".torrent")
+	if err := os.Remove(torrentPath); err != nil && !os.IsNotExist(err) {
 		return err
 	}
 
@@ -225,12 +228,24 @@ func (s *TorrentServer) cleanupExpired(siteExpirations map[string]time.Duration)
 }
 
 func (s *TorrentServer) LoadTorrents() error {
-	for keyStr, torrentPath := range s.store.List() {
+	files, err := os.ReadDir(s.storeDir)
+	if err != nil {
+		return err
+	}
+
+	for _, file := range files {
+		if file.IsDir() || !strings.HasSuffix(file.Name(), ".torrent") {
+			continue
+		}
+
+		keyStr := strings.TrimSuffix(file.Name(), ".torrent")
 		key, err := ParseTorrentKey(keyStr)
 		if err != nil {
 			logrus.WithError(err).WithField("key", keyStr).Warn("skipping invalid torrent key in store")
 			continue
 		}
+
+		torrentPath := filepath.Join(s.storeDir, file.Name())
 		s.add(key, torrentPath, true)
 	}
 	return nil
