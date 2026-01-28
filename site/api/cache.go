@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"sync"
@@ -75,14 +76,14 @@ func (sc *MemoryCache[T]) GetOrFetch(key string, fetcher func() (T, error)) (T, 
 type cachedSite struct {
 	site         Site
 	searchCache  *MemoryCache[[]TorrentInfo]
-	torrentCache *MemoryCache[io.Reader]
+	torrentCache *MemoryCache[[]byte]
 }
 
 func NewCachedSite(site Site) Site {
 	return &cachedSite{
 		site:         site,
 		searchCache:  NewMemoryCache[[]TorrentInfo](),
-		torrentCache: NewMemoryCache[io.Reader](),
+		torrentCache: NewMemoryCache[[]byte](),
 	}
 }
 
@@ -101,7 +102,15 @@ func (s *cachedSite) Search(request SearchRequest) ([]TorrentInfo, error) {
 }
 
 func (s *cachedSite) Download(id string) (io.Reader, error) {
-	return s.torrentCache.GetOrFetch(id, func() (io.Reader, error) {
-		return s.site.Download(id)
+	data, err := s.torrentCache.GetOrFetch(id, func() ([]byte, error) {
+		r, err := s.site.Download(id)
+		if err != nil {
+			return nil, err
+		}
+		return io.ReadAll(r)
 	})
+	if err != nil {
+		return nil, err
+	}
+	return bytes.NewReader(data), nil
 }

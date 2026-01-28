@@ -13,28 +13,25 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-func parseRangeHeader(header string, fileLength int64) (int64, int64, error) {
+func parseRangeHeader(header string, fileLength int64) (start, end int64, partial bool, err error) {
 	if header == "" {
-		return 0, 0, errors.New("no range header")
+		return 0, fileLength - 1, false, nil
 	}
 
 	if !strings.HasPrefix(header, "bytes=") {
-		return 0, 0, errors.New("invalid range prefix")
+		return 0, 0, false, errors.New("invalid range prefix")
 	}
 
 	parts := strings.SplitN(header[6:], "-", 2)
 	if len(parts) != 2 {
-		return 0, 0, errors.New("invalid range format")
+		return 0, 0, false, errors.New("invalid range format")
 	}
-
-	var start, end int64
-	var err error
 
 	if parts[0] == "" {
 		// Suffix range: -500 (last 500 bytes)
 		i, err := strconv.ParseInt(parts[1], 10, 64)
 		if err != nil {
-			return 0, 0, err
+			return 0, 0, false, err
 		}
 		start = fileLength - i
 		if start < 0 {
@@ -44,42 +41,47 @@ func parseRangeHeader(header string, fileLength int64) (int64, int64, error) {
 	} else {
 		start, err = strconv.ParseInt(parts[0], 10, 64)
 		if err != nil {
-			return 0, 0, err
+			return 0, 0, false, err
 		}
 		if parts[1] == "" {
 			end = fileLength - 1
 		} else {
 			end, err = strconv.ParseInt(parts[1], 10, 64)
 			if err != nil {
-				return 0, 0, err
+				return 0, 0, false, err
 			}
 		}
 	}
 
 	if start > end || start >= fileLength {
-		return 0, 0, errors.New("requested range not satisfiable")
+		return 0, 0, false, errors.New("requested range not satisfiable")
 	}
 
 	if end >= fileLength {
 		end = fileLength - 1
 	}
 
-	return start, end, nil
+	return start, end, true, nil
 }
 
 func setStreamHeaders(c *gin.Context, contentType string, fileLength int64) (int64, int64, error) {
-	start, end, err := parseRangeHeader(c.GetHeader("Range"), fileLength)
+	start, end, partial, err := parseRangeHeader(c.GetHeader("Range"), fileLength)
 	if err != nil {
 		c.Header("Content-Range", fmt.Sprintf("bytes */%d", fileLength))
 		c.Status(http.StatusRequestedRangeNotSatisfiable)
 		return 0, 0, err
 	}
 
-	c.Header("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, fileLength))
 	c.Header("Accept-Ranges", "bytes")
 	c.Header("Content-Length", fmt.Sprintf("%d", end-start+1))
 	c.Header("Content-Type", contentType)
-	c.Status(http.StatusPartialContent)
+
+	if partial {
+		c.Header("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, fileLength))
+		c.Status(http.StatusPartialContent)
+	} else {
+		c.Status(http.StatusOK)
+	}
 
 	return start, end, nil
 }

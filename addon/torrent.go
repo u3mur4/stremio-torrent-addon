@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -94,7 +95,9 @@ func (s *TorrentServer) GetTorrent(key TorrentKey) (*torrent.Torrent, error) {
 }
 
 func (s *TorrentServer) AllTorrents() map[TorrentKey]*torrent.Torrent {
-	return s.TorrentsCache
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return maps.Clone(s.TorrentsCache)
 }
 
 // Info returns torrent info without downloading data
@@ -133,7 +136,9 @@ func (s *TorrentServer) add(key TorrentKey, torrentPath string, download bool) (
 	logrus.WithField("key", key).Debug("new torrent added")
 
 	if download {
+		s.mu.Lock()
 		s.TorrentsCache[key] = tr
+		s.mu.Unlock()
 		go tr.DownloadAll()
 	}
 
@@ -150,6 +155,7 @@ func (s *TorrentServer) Delete(key TorrentKey) error {
 	defer s.mu.Unlock()
 
 	t.Drop()
+	delete(s.TorrentsCache, key)
 
 	err = s.store.Delete(key.String())
 	if err != nil {
@@ -157,7 +163,7 @@ func (s *TorrentServer) Delete(key TorrentKey) error {
 	}
 
 	for _, f := range t.Files() {
-		if err := os.Remove(f.Path()); err != nil {
+		if err := os.Remove(filepath.Join(s.DownloadDir, f.Path())); err != nil {
 			return err
 		}
 	}

@@ -21,7 +21,7 @@ func main() {
 			logger.Init(cfg.LogLevel)
 
 			manager, err := addon.NewManager(cfg.DownloadDir, addon.ManagerOptions{
-				Url:        cfg.Url,
+				URL:        cfg.URL,
 				Port:       cfg.Port,
 				CacheDir:   cfg.CacheDir,
 				DesecToken: cfg.DesecToken,

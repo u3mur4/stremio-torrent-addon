@@ -19,7 +19,7 @@ type AddonConfig struct {
 }
 
 type Config struct {
-	Url string `yaml:"url"`
+	URL string `yaml:"url"`
 
 	DesecToken string `yaml:"desec_token"`
 

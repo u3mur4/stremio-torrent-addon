@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"path"
@@ -57,7 +58,7 @@ type Manifest struct {
 	Version       string                `json:"version"`
 	Name          string                `json:"name"`
 	Description   string                `json:"description"`
-	Catalogue     []string              `json:"catalogs"`
+	Catalogs      []string              `json:"catalogs"`
 	Resources     []string              `json:"resources"`
 	Types         []string              `json:"types"`
 	IDPrefixes    []string              `json:"idPrefixes"`
@@ -71,7 +72,7 @@ type ManifestBehaviorHints struct {
 }
 
 // Manifest returns the manifest for this site
-func (sa *Addon) Manifest() (*Manifest, error) {
+func (sa *Addon) Manifest() *Manifest {
 	return &Manifest{
 		ID: fmt.Sprintf("torrent.%s", sa.site.Name()),
 		BehaviorHints: ManifestBehaviorHints{
@@ -82,12 +83,12 @@ func (sa *Addon) Manifest() (*Manifest, error) {
 		Version:     "0.0.1",
 		Name:        sa.site.Name(),
 		Description: "Proxy for any torrent site.",
-		Catalogue:   []string{},
+		Catalogs:    []string{},
 		Resources:   []string{"stream"},
 		Types:       []string{"movie", "series"},
 		IDPrefixes:  []string{"tt"},
 		Logo:        "https://www.stremio.com/website/stremio-logo-small.png",
-	}, nil
+	}
 }
 
 type StreamBehaviorHints struct {
@@ -139,8 +140,8 @@ func (sa *Addon) Search(request api.SearchRequest) ([]Stream, error) {
 	return streams, nil
 }
 
-// Torrent retrieves a torrent from the site
-func (sa *Addon) Torrent(torrentID string, download bool) (*ts.Torrent, error) {
+// GetTorrent retrieves a torrent, optionally starting the download
+func (sa *Addon) GetTorrent(torrentID string, startDownload bool) (*ts.Torrent, error) {
 	key := TorrentKey{Site: sa.site.Name(), ID: torrentID}
 	if tr, err := sa.torrentServer.GetTorrent(key); err == nil {
 		return tr, nil
@@ -151,35 +152,36 @@ func (sa *Addon) Torrent(torrentID string, download bool) (*ts.Torrent, error) {
 		return nil, err
 	}
 
-	return sa.torrentServer.Add(key, torrentReader)
+	if startDownload {
+		return sa.torrentServer.Add(key, torrentReader)
+	}
+	return sa.torrentServer.Info(key, torrentReader)
 }
 
 // buildStreamURL creates a play URL for streaming
-func (sa *Addon) buildStreamURL(resultID string, season, episode int) (string, error) {
+func (sa *Addon) buildStreamURL(torrentID string, season, episode int) (string, error) {
 	u := *sa.baseURL
 
-	pathParts := []string{u.Path, "play", resultID}
+	parts := []string{"play", torrentID}
 	if season > 0 {
-		pathParts = append(pathParts, strconv.Itoa(season))
+		parts = append(parts, strconv.Itoa(season))
 		if episode > 0 {
-			pathParts = append(pathParts, strconv.Itoa(episode))
+			parts = append(parts, strconv.Itoa(episode))
 		}
 	}
 
-	newPath, err := url.JoinPath(pathParts[0], pathParts[1:]...)
-	u.Path = newPath
-
+	p, err := url.JoinPath(u.Path, parts...)
 	if err != nil {
 		return "", err
 	}
-
+	u.Path = p
 	return u.String(), nil
 }
 
 // RegisterRoutes registers the routes for this site addon
 func (sa *Addon) RegisterRoutes(router *gin.RouterGroup) {
 	router.GET("/manifest.json", sa.manifestHandler())
-	router.GET("/stream/:type/:id", sa.streamListHandler())
+	router.GET("/stream/:type/:id", sa.streamsHandler())
 	router.HEAD("/play/:torrent_id", sa.playFileHeadHandler())
 	router.GET("/play/:torrent_id", sa.playFileHandler())
 	router.HEAD("/play/:torrent_id/:season", sa.playFileHeadHandler())
@@ -191,12 +193,7 @@ func (sa *Addon) RegisterRoutes(router *gin.RouterGroup) {
 // manifestHandler handles the manifest request
 func (sa *Addon) manifestHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		manifest, err := sa.Manifest()
-		if err != nil {
-			c.JSON(404, gin.H{"error": "Site not found"})
-			return
-		}
-		c.JSON(200, manifest)
+		c.JSON(http.StatusOK, sa.Manifest())
 	}
 }
 
@@ -214,8 +211,8 @@ func parseStreamID(id string) (imdbID string, season, episode int) {
 	return parts[0], season, episode
 }
 
-// streamListHandler handles the stream request
-func (sa *Addon) streamListHandler() gin.HandlerFunc {
+// streamsHandler handles the stream request
+func (sa *Addon) streamsHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		imdbID, season, episode := parseStreamID(c.Param("id"))
 		req := api.SearchRequest{
@@ -226,22 +223,29 @@ func (sa *Addon) streamListHandler() gin.HandlerFunc {
 		}
 		streams, err := sa.Search(req)
 		if err != nil {
-			c.JSON(500, gin.H{"error": err.Error()})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
 		}
-		c.JSON(200, gin.H{"streams": streams})
+		c.JSON(http.StatusOK, gin.H{"streams": streams})
 	}
 }
 
+type fileRequest struct {
+	TorrentID     string
+	Season        int
+	Episode       int
+	StartDownload bool
+}
+
 // resolveTorrentFile retrieves a torrent file
-func (sa *Addon) resolveTorrentFile(torrentID string, season, episode int, download bool) (*ts.File, error) {
-	tr, err := sa.Torrent(torrentID, download)
+func (sa *Addon) resolveTorrentFile(req fileRequest) (*ts.File, error) {
+	tr, err := sa.GetTorrent(req.TorrentID, req.StartDownload)
 	if err != nil {
 		return nil, fmt.Errorf("failed to retrieve torrent: %w", err)
 	}
 
 	meta := extractFileMetadata(tr)
-	file := selectBestVideoFile(meta, season, episode)
+	file := selectBestVideoFile(meta, req.Season, req.Episode)
 	if file == nil {
 		return nil, errors.New("file not found in torrent")
 	}
@@ -254,9 +258,14 @@ func (sa *Addon) playFileHeadHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		season, _ := strconv.Atoi(c.Param("season"))
 		episode, _ := strconv.Atoi(c.Param("episode"))
-		file, err := sa.resolveTorrentFile(c.Param("torrent_id"), season, episode, false)
+		file, err := sa.resolveTorrentFile(fileRequest{
+			TorrentID:     c.Param("torrent_id"),
+			Season:        season,
+			Episode:       episode,
+			StartDownload: false,
+		})
 		if err != nil {
-			c.JSON(500, gin.H{"error": err.Error()})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
 		}
 		c.Header("Content-Length", fmt.Sprintf("%d", file.Length()))
@@ -264,7 +273,7 @@ func (sa *Addon) playFileHeadHandler() gin.HandlerFunc {
 	}
 }
 
-func getReader(file *ts.File, downloadDir string) io.Reader {
+func getReader(file *ts.File, downloadDir string) io.ReadCloser {
 	localFilePath := path.Join(downloadDir, file.Path())
 	if info, err := os.Stat(localFilePath); err == nil && info.Size() == file.Length() {
 		logrus.WithField("local_path", localFilePath).Info("Streaming from local file")
@@ -281,9 +290,14 @@ func (sa *Addon) playFileHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		season, _ := strconv.Atoi(c.Param("season"))
 		episode, _ := strconv.Atoi(c.Param("episode"))
-		file, err := sa.resolveTorrentFile(c.Param("torrent_id"), season, episode, true)
+		file, err := sa.resolveTorrentFile(fileRequest{
+			TorrentID:     c.Param("torrent_id"),
+			Season:        season,
+			Episode:       episode,
+			StartDownload: true,
+		})
 		if err != nil {
-			c.JSON(500, gin.H{"error": err.Error()})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
 		}
 
@@ -291,6 +305,7 @@ func (sa *Addon) playFileHandler() gin.HandlerFunc {
 		fileLength := file.Length()
 
 		reader := getReader(file, sa.torrentServer.DownloadDir)
+		defer reader.Close()
 
 		torrentKey := TorrentKey{Site: sa.site.Name(), ID: c.Param("torrent_id")}
 		sa.torrentServer.Prioritize(torrentKey)

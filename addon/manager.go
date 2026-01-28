@@ -16,14 +16,14 @@ import (
 )
 
 type ManagerOptions struct {
-	Url        string
+	URL        string
 	Port       int
 	CacheDir   string
 	DesecToken string
 }
 
-func (amp *ManagerOptions) cacheDir() string {
-	if amp.CacheDir == "" {
+func (opts *ManagerOptions) cacheDir() string {
+	if opts.CacheDir == "" {
 		userCacheDir, err := os.UserCacheDir()
 		if err != nil {
 			logrus.WithError(err).Fatal("Failed to get user cache directory")
@@ -36,30 +36,30 @@ func (amp *ManagerOptions) cacheDir() string {
 			logrus.WithError(err).Fatal("Failed to create cache directory")
 		}
 
-		amp.CacheDir = cacheDir
+		opts.CacheDir = cacheDir
 	}
-	return amp.CacheDir
+	return opts.CacheDir
 }
 
-func (amp *ManagerOptions) port() int {
-	if amp.Port == 0 {
-		if strings.HasPrefix(strings.ToLower(amp.Url), "https://") {
+func (opts *ManagerOptions) port() int {
+	if opts.Port == 0 {
+		if strings.HasPrefix(strings.ToLower(opts.URL), "https://") {
 			return 443
 		}
 		return 80
 	}
-	return amp.Port
+	return opts.Port
 }
 
-func (amp *ManagerOptions) baseURL() *url.URL {
-	if amp.Url == "" {
-		amp.Url = fmt.Sprintf("http://localhost:%d/", amp.port())
+func (opts *ManagerOptions) baseURL() *url.URL {
+	if opts.URL == "" {
+		opts.URL = fmt.Sprintf("http://localhost:%d/", opts.port())
 	}
-	u, err := url.Parse(amp.Url)
+	u, err := url.Parse(opts.URL)
 	if err != nil {
 		logrus.WithError(err).Fatal("Failed to parse base URL")
 	}
-	u.Host = net.JoinHostPort(u.Hostname(), strconv.Itoa(amp.port()))
+	u.Host = net.JoinHostPort(u.Hostname(), strconv.Itoa(opts.port()))
 	return u
 }
 
