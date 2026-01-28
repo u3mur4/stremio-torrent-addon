@@ -103,7 +103,7 @@ func (dm *DesecManager) UpdateDeSECDNS(ip string) error {
 	}
 
 	path := fmt.Sprintf("/domains/%s/rrsets/", apex)
-	return dm.apiCall(context.Background(), http.MethodPost, path, payload, nil)
+	return dm.apiCall(context.Background(), http.MethodPatch, path, payload, nil)
 }
 
 func (dm *DesecManager) apiCall(ctx context.Context, method, path string, body interface{}, response interface{}) error {
