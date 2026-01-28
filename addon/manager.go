@@ -15,14 +15,14 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-type AddonManagerOptions struct {
+type ManagerOptions struct {
 	Url        string
 	Port       int
 	CacheDir   string
 	DesecToken string
 }
 
-func (amp *AddonManagerOptions) cacheDir() string {
+func (amp *ManagerOptions) cacheDir() string {
 	if amp.CacheDir == "" {
 		userCacheDir, err := os.UserCacheDir()
 		if err != nil {
@@ -41,7 +41,7 @@ func (amp *AddonManagerOptions) cacheDir() string {
 	return amp.CacheDir
 }
 
-func (amp *AddonManagerOptions) port() int {
+func (amp *ManagerOptions) port() int {
 	if amp.Port == 0 {
 		if strings.HasPrefix(strings.ToLower(amp.Url), "https://") {
 			return 443
@@ -51,7 +51,7 @@ func (amp *AddonManagerOptions) port() int {
 	return amp.Port
 }
 
-func (amp *AddonManagerOptions) baseURL() *url.URL {
+func (amp *ManagerOptions) baseURL() *url.URL {
 	if amp.Url == "" {
 		amp.Url = fmt.Sprintf("http://localhost:%d/", amp.port())
 	}
@@ -63,8 +63,8 @@ func (amp *AddonManagerOptions) baseURL() *url.URL {
 	return u
 }
 
-// AddonManager manages multiple SiteAddon instances
-type AddonManager struct {
+// Manager manages multiple SiteAddon instances
+type Manager struct {
 	addons        map[string]*SiteAddon
 	config        map[string]SiteConfig
 	torrentServer *TorrentServer
@@ -74,8 +74,8 @@ type AddonManager struct {
 	desecToken    string
 }
 
-// NewAddonManager creates a new AddonManager instance
-func NewAddonManager(downloadDir string, options AddonManagerOptions) (*AddonManager, error) {
+// NewManager creates a new AddonManager instance
+func NewManager(downloadDir string, options ManagerOptions) (*Manager, error) {
 	server, err := NewTorrentServer(downloadDir, options.cacheDir())
 	if err != nil {
 		logrus.Fatalf("Failed to create torrent server: %v", err)
@@ -83,7 +83,7 @@ func NewAddonManager(downloadDir string, options AddonManagerOptions) (*AddonMan
 	}
 	server.LoadTorrents()
 
-	return &AddonManager{
+	return &Manager{
 		addons:        map[string]*SiteAddon{},
 		config:        map[string]SiteConfig{},
 		torrentServer: server,
@@ -94,7 +94,7 @@ func NewAddonManager(downloadDir string, options AddonManagerOptions) (*AddonMan
 	}, nil
 }
 
-func (am *AddonManager) AddSite(name string, args map[string]interface{}, siteConfig SiteConfig) error {
+func (am *Manager) AddSite(name string, args map[string]interface{}, siteConfig SiteConfig) error {
 	addon, err := NewSiteAddon(name, args, &siteConfig, am.torrentServer, am.baseURL.JoinPath(name))
 	if err != nil {
 		return err
@@ -105,7 +105,7 @@ func (am *AddonManager) AddSite(name string, args map[string]interface{}, siteCo
 }
 
 // Router creates and configures the gin router with all site routes
-func (am *AddonManager) Router() *gin.Engine {
+func (am *Manager) Router() *gin.Engine {
 	engine := gin.Default()
 
 	// Register routes for each site addon
@@ -122,7 +122,7 @@ func (am *AddonManager) Router() *gin.Engine {
 }
 
 // Run starts the addon manager server
-func (am *AddonManager) Run() error {
+func (am *Manager) Run() error {
 	gin.SetMode(gin.ReleaseMode)
 	addr := fmt.Sprintf(":%d", am.port)
 
@@ -138,7 +138,7 @@ func (am *AddonManager) Run() error {
 }
 
 // initSSLManager initializes the SSL configuration and DNS updates
-func (am *AddonManager) initSSLManager() (*SSLManager, error) {
+func (am *Manager) initSSLManager() (*SSLManager, error) {
 	if am.desecToken == "" {
 		return nil, fmt.Errorf("deSEC token not provided")
 	}
@@ -164,7 +164,7 @@ func (am *AddonManager) initSSLManager() (*SSLManager, error) {
 }
 
 // runWithSSL starts the server with SSL configuration
-func (am *AddonManager) runWithSSL(sslManager *SSLManager, addr string) error {
+func (am *Manager) runWithSSL(sslManager *SSLManager, addr string) error {
 	if err := sslManager.Update(); err != nil {
 		return fmt.Errorf("failed to update SSL: %w", err)
 	}
@@ -176,7 +176,7 @@ func (am *AddonManager) runWithSSL(sslManager *SSLManager, addr string) error {
 }
 
 // torrentsPageHandler handles the global torrents endpoint
-func (am *AddonManager) torrentsPageHandler() gin.HandlerFunc {
+func (am *Manager) torrentsPageHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		data := am.getTorrentsData()
 		c.Header("Content-Type", "text/html; charset=utf-8")
@@ -191,11 +191,11 @@ func (am *AddonManager) torrentsPageHandler() gin.HandlerFunc {
 }
 
 // torrentsWebSocketHandler handles real-time torrent updates via WebSocket
-func (am *AddonManager) torrentsWebSocketHandler() gin.HandlerFunc {
+func (am *Manager) torrentsWebSocketHandler() gin.HandlerFunc {
 	return handleTorrentsWebSocket(am.getTorrentsData)
 }
 
-func (am *AddonManager) getSiteExpirations() map[string]time.Duration {
+func (am *Manager) getSiteExpirations() map[string]time.Duration {
 	siteExpirations := make(map[string]time.Duration)
 	for name, siteConfig := range am.config {
 		expiration := siteConfig.Expiration
@@ -208,7 +208,7 @@ func (am *AddonManager) getSiteExpirations() map[string]time.Duration {
 }
 
 // getTorrentsData returns the current torrent data for both HTTP and WebSocket endpoints
-func (am *AddonManager) getTorrentsData() torrentsData {
+func (am *Manager) getTorrentsData() torrentsData {
 	torrents := am.torrentServer.AllTorrents()
 
 	siteExpiration := am.getSiteExpirations()
