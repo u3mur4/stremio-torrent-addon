@@ -1,724 +1,318 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 
 <head>
-	<meta charset="UTF-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title>Torrents</title>
-	<style>
-		/* Design Tokens */
-		:root {
-			--bg-primary: #1a1a2e;
-			--bg-secondary: #16213e;
-			--bg-tertiary: #0f3460;
-			--accent: #e94560;
-			--accent-hover: #ff6b6b;
-			--text-primary: #eaeaea;
-			--text-secondary: #a0a0a0;
-			--success: #4ade80;
-			--warning: #fbbf24;
-			--info: #60a5fa;
-			--border: #2d3748;
-			--progress-bg: #374151;
-			--shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
-			--radius-sm: 4px;
-			--radius-md: 8px;
-			--radius-lg: 10px;
-			--radius-xl: 12px;
-			--radius-full: 20px;
-			--transition: 0.3s ease;
-		}
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Torrents</title>
 
-		/* Reset */
-		*,
-		*::before,
-		*::after {
-			margin: 0;
-			padding: 0;
-			box-sizing: border-box;
-		}
+    <!-- Pico CSS -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+    <!-- Alpine.js -->
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 
-		body {
-			font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-			background: linear-gradient(135deg, var(--bg-primary) 0%, var(--bg-secondary) 100%);
-			color: var(--text-primary);
-			min-height: 100vh;
-			line-height: 1.5;
-		}
+    <style>
+        /* THEME VARIABLES */
+        :root {
+            /* Deep Blue/Purple Gradient */
+            --bg-grad-start: #111827; /* Dark Slate */
+            --bg-grad-end: #1e1b4b;   /* Deep Indigo */
+            --card-bg: #1f2937;
+            --accent: #6366f1;        /* Indigo-500 */
+            --success: #10b981;       /* Emerald-500 */
+            --text-main: #f3f4f6;
+            --text-muted: #9ca3af;
+            
+            /* Sizing */
+            --radius: 8px;
+            --font-size-base: 14px;
+        }
 
-		/* Header */
-		.app-header {
-			background: var(--bg-secondary);
-			border-bottom: 1px solid var(--border);
-			padding: 1rem 2rem;
-			position: sticky;
-			top: 0;
-			z-index: 100;
-			backdrop-filter: blur(10px);
-		}
+        /* RESET & BASE */
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background: linear-gradient(135deg, var(--bg-grad-start), var(--bg-grad-end));
+            color: var(--text-main);
+            min-height: 100vh;
+            padding: 0;
+            font-size: var(--font-size-base);
+        }
 
-		.app-header__content {
-			max-width: 1400px;
-			margin: 0 auto;
-			display: flex;
-			justify-content: space-between;
-			align-items: center;
-		}
+        /* HEADER (Restored to Block Style) */
+        .app-header {
+            background: rgba(17, 24, 39, 0.9);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            padding: 1rem;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
 
-		.logo {
-			display: flex;
-			align-items: center;
-			gap: 0.75rem;
-		}
+        .header-content {
+            max-width: 1000px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
 
-		.logo__icon {
-			width: 40px;
-			height: 40px;
-			background: var(--accent);
-			border-radius: var(--radius-lg);
-			display: flex;
-			align-items: center;
-			justify-content: center;
-			font-size: 1.5rem;
-		}
+        .logo { 
+            font-weight: 700; 
+            font-size: 1.2rem; 
+            display: flex; 
+            align-items: center; 
+            gap: 0.5rem; 
+        }
 
-		.logo__title {
-			font-size: 1.5rem;
-			font-weight: 600;
-			background: linear-gradient(90deg, var(--text-primary), var(--accent));
-			-webkit-background-clip: text;
-			-webkit-text-fill-color: transparent;
-			background-clip: text;
-		}
+        /* The Block Stats Layout */
+        .stats-bar {
+            display: flex;
+            gap: 1.5rem;
+        }
 
-		/* Stats Bar */
-		.stats-bar {
-			display: flex;
-			gap: 1.5rem;
-			align-items: center;
-		}
+        .stat-block {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            background: rgba(255, 255, 255, 0.05);
+            padding: 0.5rem 1rem;
+            border-radius: var(--radius);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
 
-		.stat {
-			display: flex;
-			align-items: center;
-			gap: 0.5rem;
-			padding: 0.5rem 1rem;
-			background: var(--bg-tertiary);
-			border-radius: var(--radius-md);
-		}
+        .stat-icon { font-size: 1.2rem; }
 
-		.stat__value {
-			font-weight: 600;
-			font-size: 0.95rem;
-		}
+        .stat-info {
+            display: flex;
+            flex-direction: column;
+            line-height: 1.2;
+        }
 
-		.stat__label {
-			color: var(--text-secondary);
-			font-size: 0.8rem;
-		}
+        .stat-val {
+            font-weight: 700;
+            font-family: monospace;
+            color: var(--text-main);
+            font-size: 0.95rem;
+        }
 
-		/* Main Content */
-		.app-main {
-			max-width: 1400px;
-			margin: 0 auto;
-			padding: 1.5rem 2rem;
-		}
+        .stat-label {
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            letter-spacing: 0.5px;
+        }
 
-		.torrent-list {
-			display: flex;
-			flex-direction: column;
-			gap: 0.75rem;
-		}
+        /* MAIN CONTENT */
+        main { max-width: 1000px; margin: 0 auto; padding: 1.5rem 1rem; }
+        .torrent-list { display: flex; flex-direction: column; gap: 0.75rem; }
 
-		/* Torrent Card */
-		.torrent-card {
-			background: var(--bg-secondary);
-			border: 1px solid var(--border);
-			border-radius: var(--radius-xl);
-			padding: 1.25rem;
-			transition: all var(--transition);
-		}
+        /* COMPACT CARD */
+        .card {
+            background: var(--card-bg);
+            border: 1px solid rgba(255,255,255,0.05);
+            border-radius: var(--radius);
+            padding: 1rem; 
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            transition: transform 0.2s, border-color 0.2s;
+        }
+        .card:hover { border-color: var(--accent); transform: translateY(-1px); }
 
-		.torrent-card:hover {
-			border-color: var(--accent);
-			transform: translateY(-2px);
-			box-shadow: var(--shadow);
-		}
+        /* Card Header */
+        .card-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.5rem; }
+        .card-title { font-weight: 600; font-size: 0.95rem; color: #fff; margin-right: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 70%; }
+        
+        /* Badges */
+        .badge { font-size: 10px; padding: 2px 8px; border-radius: 10px; text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px; }
+        .bg-seeding { background: rgba(16, 185, 129, 0.15); color: var(--success); }
+        .bg-downloading { background: rgba(99, 102, 241, 0.15); color: var(--accent); }
+        .bg-idle { background: rgba(156, 163, 175, 0.15); color: var(--text-muted); }
 
-		.torrent-card__header {
-			display: flex;
-			justify-content: space-between;
-			align-items: flex-start;
-			margin-bottom: 1rem;
-		}
+        /* Progress Bar */
+        .progress-wrapper { margin-bottom: 0.75rem; }
+        .bar-bg { height: 4px; background: rgba(255,255,255,0.1); border-radius: 2px; overflow: hidden; }
+        .bar-fill { height: 100%; background: var(--accent); transition: width 0.3s; }
+        .bar-fill.done { background: var(--success); }
+        .progress-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); margin-top: 4px; }
 
-		.torrent-card__name {
-			font-weight: 600;
-			font-size: 1.05rem;
-			color: var(--text-primary);
-			word-break: break-word;
-			flex: 1;
-			margin-right: 1rem;
-		}
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 0.5rem;
+            padding-top: 0.5rem;
+            border-top: 1px solid rgba(255,255,255,0.05);
+        }
+        .stat-box { display: flex; flex-direction: column; }
+        .stat-lbl { font-size: 9px; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.5px; margin-bottom: 2px; }
+        .stat-v { font-size: 12px; font-weight: 500; font-family: monospace; color: var(--text-main); }
+        
+        .c-down { color: var(--success); }
+        .c-up { color: var(--accent); }
 
-		/* State Badge */
-		.state-badge {
-			padding: 0.25rem 0.75rem;
-			border-radius: var(--radius-full);
-			font-size: 0.7rem;
-			font-weight: 600;
-			text-transform: uppercase;
-			letter-spacing: 0.5px;
-			white-space: nowrap;
-		}
+        /* Connection Footer */
+        .conn-status {
+            position: fixed; bottom: 10px; right: 10px;
+            background: #111827; border: 1px solid #374151;
+            padding: 4px 10px; border-radius: 20px;
+            font-size: 11px; display: flex; align-items: center; gap: 6px;
+        }
+        .dot { width: 6px; height: 6px; border-radius: 50%; background: #ef4444; }
+        .dot.live { background: #10b981; box-shadow: 0 0 5px #10b981; }
 
-		.state-badge--seeding {
-			background: rgba(74, 222, 128, 0.2);
-			color: var(--success);
-		}
-
-		.state-badge--downloading {
-			background: rgba(96, 165, 250, 0.2);
-			color: var(--info);
-		}
-
-		.state-badge--complete {
-			background: rgba(251, 191, 36, 0.2);
-			color: var(--warning);
-		}
-
-		.state-badge--idle {
-			background: rgba(160, 160, 160, 0.2);
-			color: var(--text-secondary);
-		}
-
-		/* Progress Bar */
-		.progress {
-			margin-bottom: 1rem;
-		}
-
-		.progress__bar {
-			height: 8px;
-			background: var(--progress-bg);
-			border-radius: var(--radius-sm);
-			overflow: hidden;
-			position: relative;
-		}
-
-		.progress__fill {
-			height: 100%;
-			background: linear-gradient(90deg, var(--accent), var(--accent-hover));
-			border-radius: var(--radius-sm);
-			transition: width 0.5s ease;
-			position: relative;
-		}
-
-		.progress__fill--complete {
-			background: linear-gradient(90deg, var(--success), #22c55e);
-		}
-
-		.progress__fill::after {
-			content: '';
-			position: absolute;
-			inset: 0;
-			background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
-			animation: shimmer 2s infinite;
-		}
-
-		@keyframes shimmer {
-			0% {
-				transform: translateX(-100%);
-			}
-
-			100% {
-				transform: translateX(100%);
-			}
-		}
-
-		.progress__text {
-			display: flex;
-			justify-content: space-between;
-			margin-top: 0.5rem;
-			font-size: 0.8rem;
-			color: var(--text-secondary);
-		}
-
-		/* Torrent Stats */
-		.torrent-stats {
-			display: grid;
-			grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-			gap: 1rem;
-		}
-
-		.torrent-stat {
-			display: flex;
-			flex-direction: column;
-			gap: 0.25rem;
-		}
-
-		.torrent-stat__label {
-			font-size: 0.7rem;
-			color: var(--text-secondary);
-			text-transform: uppercase;
-			letter-spacing: 0.5px;
-		}
-
-		.torrent-stat__value {
-			font-size: 0.9rem;
-			font-weight: 500;
-		}
-
-		.torrent-stat__value--download {
-			color: var(--success);
-		}
-
-		.torrent-stat__value--upload {
-			color: var(--accent);
-		}
-
-		/* Empty State */
-		.empty-state {
-			text-align: center;
-			padding: 4rem 2rem;
-			color: var(--text-secondary);
-		}
-
-		.empty-state__icon {
-			font-size: 4rem;
-			margin-bottom: 1rem;
-			opacity: 0.5;
-		}
-
-		.empty-state__title {
-			font-size: 1.2rem;
-			margin-bottom: 0.5rem;
-		}
-
-		/* Connection Status */
-		.connection-status {
-			position: fixed;
-			bottom: 1rem;
-			right: 1rem;
-			padding: 0.5rem 1rem;
-			border-radius: var(--radius-full);
-			font-size: 0.8rem;
-			font-weight: 500;
-			display: flex;
-			align-items: center;
-			gap: 0.5rem;
-			transition: all var(--transition);
-		}
-
-		.connection-status--connected {
-			background: rgba(74, 222, 128, 0.2);
-			color: var(--success);
-		}
-
-		.connection-status--disconnected {
-			background: rgba(233, 69, 96, 0.2);
-			color: var(--accent);
-		}
-
-		.connection-status__pulse {
-			width: 8px;
-			height: 8px;
-			border-radius: 50%;
-			animation: pulse 2s infinite;
-		}
-
-		.connection-status--connected .connection-status__pulse {
-			background: var(--success);
-		}
-
-		.connection-status--disconnected .connection-status__pulse {
-			background: var(--accent);
-		}
-
-		@keyframes pulse {
-
-			0%,
-			100% {
-				opacity: 1;
-			}
-
-			50% {
-				opacity: 0.5;
-			}
-		}
-
-		/* Responsive */
-		@media (max-width: 768px) {
-			.app-header__content {
-				flex-direction: column;
-				gap: 1rem;
-			}
-
-			.stats-bar {
-				width: 100%;
-				justify-content: center;
-				flex-wrap: wrap;
-			}
-
-			.app-main {
-				padding: 1rem;
-			}
-
-			.torrent-stats {
-				grid-template-columns: repeat(2, 1fr);
-			}
-		}
-	</style>
+        /* Mobile Responsive */
+        @media (max-width: 768px) {
+            .header-content { flex-direction: column; gap: 1rem; align-items: stretch; }
+            .stats-bar { justify-content: space-between; width: 100%; gap: 0.5rem; }
+            .stat-block { flex: 1; padding: 0.5rem; justify-content: center; }
+            .stats-grid { grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }
+            .stat-info { align-items: center; }
+        }
+    </style>
 </head>
 
-<body>
-	<header class="app-header">
-		<div class="app-header__content">
-			<div class="logo">
-				<div class="logo__icon">🔥</div>
-				<h1 class="logo__title">Stremio Torrents</h1>
-			</div>
-			<div class="stats-bar">
-				<div class="stat">
-					<span>📥</span>
-					<div>
-						<div class="stat__value" id="total-down">0 B/s</div>
-						<div class="stat__label">Download</div>
-					</div>
-				</div>
-				<div class="stat">
-					<span>📤</span>
-					<div>
-						<div class="stat__value" id="total-up">0 B/s</div>
-						<div class="stat__label">Upload</div>
-					</div>
-				</div>
-				<div class="stat">
-					<span>📦</span>
-					<div>
-						<div class="stat__value" id="torrent-count">0</div>
-						<div class="stat__label">Torrents</div>
-					</div>
-				</div>
-			</div>
-		</div>
-	</header>
+<body x-data="app()">
 
-	<main class="app-main">
-		<div class="torrent-list" id="torrent-list">
-			{{if not .Torrents}}
-			<div class="empty-state">
-				<div class="empty-state__icon">📭</div>
-				<h2 class="empty-state__title">No Active Torrents</h2>
-				<p>Start streaming to see your torrents here</p>
-			</div>
-			{{end}}
-			{{range .Torrents}}
-			<div class="torrent-card" data-name="{{.Name}}">
-				<div class="torrent-card__header">
-					<div class="torrent-card__name">{{.Name}}</div>
-					<span class="state-badge state-badge--{{.State | lower}}">{{.State}}</span>
-				</div>
-				<div class="progress">
-					<div class="progress__bar">
-						<div class="progress__fill {{if ge .Progress 100.0}}progress__fill--complete{{end}}"
-							style="width: {{.Progress}}%"></div>
-					</div>
-					<div class="progress__text">
-						<span>{{.Downloaded}} / {{.Size}}</span>
-						<span>{{.ProgressStr}}</span>
-					</div>
-				</div>
-				<div class="torrent-stats">
-					<div class="torrent-stat">
-						<span class="torrent-stat__label">Download</span>
-						<span class="torrent-stat__value torrent-stat__value--download">{{.DownloadSpeed}}</span>
-					</div>
-					<div class="torrent-stat">
-						<span class="torrent-stat__label">Upload</span>
-						<span class="torrent-stat__value torrent-stat__value--upload">{{.UploadSpeed}}</span>
-					</div>
-					<div class="torrent-stat">
-						<span class="torrent-stat__label">Peers</span>
-						<span class="torrent-stat__value">{{.Peers}}</span>
-					</div>
-					<div class="torrent-stat">
-						<span class="torrent-stat__label">Seeds</span>
-						<span class="torrent-stat__value">{{.Seeds}}</span>
-					</div>
-					<div class="torrent-stat">
-						<span class="torrent-stat__label">ETA</span>
-						<span class="torrent-stat__value">{{.ETA}}</span>
-					</div>
-					<div class="torrent-stat">
-						<span class="torrent-stat__label">Expires</span>
-						<span class="torrent-stat__value">{{.TimeUntilDeletion}}</span>
-					</div>
-				</div>
-			</div>
-			{{end}}
-		</div>
-	</main>
+    <header class="app-header">
+        <div class="header-content">
+            <div class="logo">
+                <span>🔥</span> Stremio Torrents
+            </div>
+            
+            <!-- Restored Block Stats -->
+            <div class="stats-bar">
+                <div class="stat-block">
+                    <span class="stat-icon">📥</span>
+                    <div class="stat-info">
+                        <span class="stat-val c-down" x-text="stats.down"></span>
+                        <span class="stat-label">Download</span>
+                    </div>
+                </div>
+                <div class="stat-block">
+                    <span class="stat-icon">📤</span>
+                    <div class="stat-info">
+                        <span class="stat-val c-up" x-text="stats.up"></span>
+                        <span class="stat-label">Upload</span>
+                    </div>
+                </div>
+                <div class="stat-block">
+                    <span class="stat-icon">📦</span>
+                    <div class="stat-info">
+                        <span class="stat-val" x-text="torrents.length"></span>
+                        <span class="stat-label">Torrents</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
 
-	<div class="connection-status connection-status--disconnected" id="connection-status">
-		<div class="connection-status__pulse"></div>
-		<span id="connection-text">Connecting...</span>
-	</div>
+    <main>
+        <div class="torrent-list">
+            
+            <!-- Empty State -->
+            <div x-show="torrents.length === 0" style="text-align: center; padding: 3rem; opacity: 0.5;">
+                <h3>📭 No Active Torrents</h3>
+                <p style="font-size: 0.9rem">Stream something to see it here.</p>
+            </div>
 
-	<script>
-		// State mapping for CSS classes
-		const STATE_CLASSES = {
-			seeding: 'state-badge--seeding',
-			downloading: 'state-badge--downloading',
-			complete: 'state-badge--complete',
-			idle: 'state-badge--idle'
-		};
+            <!-- Torrent Loop -->
+            <template x-for="t in torrents" :key="t.name">
+                <div class="card">
+                    <!-- Top: Name & Badge -->
+                    <div class="card-head">
+                        <div class="card-title" x-text="t.name" :title="t.name"></div>
+                        <span class="badge" 
+                              :class="'bg-' + (t.state.toLowerCase() || 'idle')" 
+                              x-text="t.state"></span>
+                    </div>
 
-		// DOM Element cache
-		const elements = {
-			list: document.getElementById('torrent-list'),
-			totalDown: document.getElementById('total-down'),
-			totalUp: document.getElementById('total-up'),
-			torrentCount: document.getElementById('torrent-count'),
-			connectionStatus: document.getElementById('connection-status'),
-			connectionText: document.getElementById('connection-text')
-		};
+                    <!-- Middle: Progress -->
+                    <div class="progress-wrapper">
+                        <div class="bar-bg">
+                            <div class="bar-fill" 
+                                 :class="{ 'done': t.progress >= 100 }"
+                                 :style="`width: ${t.progress}%`">
+                            </div>
+                        </div>
+                        <div class="progress-meta">
+                            <span x-text="`${t.downloaded} / ${t.size}`"></span>
+                            <span x-text="t.progressStr"></span>
+                        </div>
+                    </div>
 
-		// Utility functions
-		const escapeHtml = (text) => {
-			if (text == null) return '';
-			const div = document.createElement('div');
-			div.textContent = String(text);
-			return div.innerHTML;
-		};
+                    <!-- Bottom: Grid Stats -->
+                    <div class="stats-grid">
+                        <div class="stat-box">
+                            <span class="stat-lbl">Speed DL</span>
+                            <span class="stat-v c-down" x-text="t.downloadSpeed"></span>
+                        </div>
+                        <div class="stat-box">
+                            <span class="stat-lbl">Speed UL</span>
+                            <span class="stat-v c-up" x-text="t.uploadSpeed"></span>
+                        </div>
+                        <div class="stat-box">
+                            <span class="stat-lbl">Peers</span>
+                            <span class="stat-v" x-text="t.peers"></span>
+                        </div>
+                        <div class="stat-box">
+                            <span class="stat-lbl">Seeds</span>
+                            <span class="stat-v" x-text="t.seeds"></span>
+                        </div>
+                        <div class="stat-box">
+                            <span class="stat-lbl">ETA</span>
+                            <span class="stat-v" x-text="t.eta"></span>
+                        </div>
+                        <div class="stat-box">
+                            <span class="stat-lbl">Expires</span>
+                            <span class="stat-v" x-text="t.timeUntilDeletion"></span>
+                        </div>
+                    </div>
+                </div>
+            </template>
 
-		const setText = (el, text) => { if (el) el.textContent = text; };
+        </div>
+    </main>
 
-		// Create torrent card HTML string (much cleaner than DOM manipulation)
-		const createTorrentCard = (t) => {
-			const stateClass = STATE_CLASSES[t.state?.toLowerCase()] || STATE_CLASSES.idle;
-			const isComplete = t.progress >= 100;
+    <!-- Connection Indicator -->
+    <div class="conn-status">
+        <div class="dot" :class="{ 'live': connected }"></div>
+        <span x-text="connected ? 'Online' : 'Reconnecting...'"></span>
+    </div>
 
-			return `
-				<div class="torrent-card" data-name="${escapeHtml(t.name)}">
-					<div class="torrent-card__header">
-						<div class="torrent-card__name">${escapeHtml(t.name)}</div>
-						<span class="state-badge ${stateClass}">${escapeHtml(t.state)}</span>
-					</div>
-					<div class="progress">
-						<div class="progress__bar">
-							<div class="progress__fill ${isComplete ? 'progress__fill--complete' : ''}" style="width: ${Math.max(0, Math.min(100, t.progress || 0)).toFixed(1)}%"></div>
-						</div>
-						<div class="progress__text">
-							<span>${escapeHtml(t.downloaded)} / ${escapeHtml(t.size)}</span>
-							<span>${escapeHtml(t.progressStr)}</span>
-						</div>
-					</div>
-					<div class="torrent-stats">
-						<div class="torrent-stat">
-							<span class="torrent-stat__label">Download</span>
-							<span class="torrent-stat__value torrent-stat__value--download">${escapeHtml(t.downloadSpeed)}</span>
-						</div>
-						<div class="torrent-stat">
-							<span class="torrent-stat__label">Upload</span>
-							<span class="torrent-stat__value torrent-stat__value--upload">${escapeHtml(t.uploadSpeed)}</span>
-						</div>
-						<div class="torrent-stat">
-							<span class="torrent-stat__label">Peers</span>
-							<span class="torrent-stat__value">${escapeHtml(t.peers)}</span>
-						</div>
-						<div class="torrent-stat">
-							<span class="torrent-stat__label">Seeds</span>
-							<span class="torrent-stat__value">${escapeHtml(t.seeds)}</span>
-						</div>
-						<div class="torrent-stat">
-							<span class="torrent-stat__label">ETA</span>
-							<span class="torrent-stat__value">${escapeHtml(t.eta)}</span>
-						</div>
-						<div class="torrent-stat">
-							<span class="torrent-stat__label">Expires</span>
-							<span class="torrent-stat__value">${escapeHtml(t.timeUntilDeletion)}</span>
-						</div>
-					</div>
-				</div>
-			`;
-		};
+    <script>
+        function app() {
+            return {
+                torrents: [],
+                stats: { down: '0 B/s', up: '0 B/s' },
+                connected: false,
+                socket: null,
 
-		// Create empty state HTML
-		const createEmptyState = () => `
-			<div class="empty-state">
-				<div class="empty-state__icon">📭</div>
-				<h2 class="empty-state__title">No Active Torrents</h2>
-				<p>Start streaming to see your torrents here</p>
-			</div>
-		`;
+                init() { this.connect(); },
 
-		// Update connection status UI
-		const setConnectionStatus = (connected) => {
-			const status = elements.connectionStatus;
-			if (!status) return;
+                connect() {
+                    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+                    const wsUrl = `${protocol}//${window.location.host}/torrents/ws`;
+                    
+                    this.socket = new WebSocket(wsUrl);
 
-			status.className = `connection-status connection-status--${connected ? 'connected' : 'disconnected'}`;
-			setText(elements.connectionText, connected ? 'Live' : 'Reconnecting...');
-		};
+                    this.socket.onopen = () => { this.connected = true; };
+                    
+                    this.socket.onmessage = (e) => {
+                        try {
+                            const d = JSON.parse(e.data);
+                            this.torrents = d.torrents || [];
+                            this.stats.down = d.totalDown || '0 B/s';
+                            this.stats.up = d.totalUp || '0 B/s';
+                        } catch(err) { console.error(err); }
+                    };
 
-		// Update stats bar
-		const updateStats = (data) => {
-			setText(elements.totalDown, data.totalDown || '0 B/s');
-			setText(elements.totalUp, data.totalUp || '0 B/s');
-			setText(elements.torrentCount, data.torrentCount || 0);
-		};
-
-		// Update torrent list - uses diffing to preserve hover state
-		const updateTorrentList = (torrents) => {
-			if (!elements.list) return;
-
-			if (!torrents?.length) {
-				elements.list.innerHTML = createEmptyState();
-				return;
-			}
-
-			// Get existing cards by name for comparison
-			const existingCards = new Map();
-			elements.list.querySelectorAll('.torrent-card').forEach(card => {
-				const name = card.dataset.name;
-				if (name) existingCards.set(name, card);
-			});
-
-			// Track which cards we've processed to detect removed ones
-			const processedNames = new Set();
-
-			// Update or create cards in order
-			torrents.forEach((t, index) => {
-				const name = t.name;
-				processedNames.add(name);
-				const existing = existingCards.get(name);
-				const currentAtIndex = elements.list.children[index];
-
-				if (existing) {
-					// Update existing card in place
-					updateTorrentCard(existing, t);
-					// Only move if position changed
-					if (currentAtIndex !== existing) {
-						elements.list.insertBefore(existing, currentAtIndex || null);
-					}
-					existingCards.delete(name);
-				} else {
-					// Create new card
-					const wrapper = document.createElement('div');
-					wrapper.innerHTML = createTorrentCard(t);
-					const newCard = wrapper.firstElementChild;
-					elements.list.insertBefore(newCard, currentAtIndex || null);
-				}
-			});
-
-			// Remove cards that no longer exist
-			existingCards.forEach((card, name) => {
-				if (!processedNames.has(name)) {
-					card.remove();
-				}
-			});
-		};
-
-		// Update an existing torrent card's content without replacing the element
-		const updateTorrentCard = (card, t) => {
-			const stateClass = STATE_CLASSES[t.state?.toLowerCase()] || STATE_CLASSES.idle;
-			const isComplete = t.progress >= 100;
-			const progress = Math.max(0, Math.min(100, t.progress || 0)).toFixed(1);
-
-			// Update state badge
-			const badge = card.querySelector('.state-badge');
-			if (badge) {
-				badge.className = `state-badge ${stateClass}`;
-				badge.textContent = t.state;
-			}
-
-			// Update progress bar
-			const fill = card.querySelector('.progress__fill');
-			if (fill) {
-				fill.style.width = `${progress}%`;
-				fill.classList.toggle('progress__fill--complete', isComplete);
-			}
-
-			// Update progress text
-			const progressText = card.querySelector('.progress__text');
-			if (progressText) {
-				const spans = progressText.querySelectorAll('span');
-				if (spans[0]) spans[0].textContent = `${t.downloaded} / ${t.size}`;
-				if (spans[1]) spans[1].textContent = t.progressStr;
-			}
-
-			// Update stats
-			const stats = card.querySelectorAll('.torrent-stat__value');
-			const statValues = [t.downloadSpeed, t.uploadSpeed, t.peers, t.seeds, t.eta, t.timeUntilDeletion];
-			stats.forEach((el, i) => {
-				if (el && statValues[i] != null) el.textContent = statValues[i];
-			});
-		};
-
-		// WebSocket connection manager
-		class WSConnection {
-			constructor(url, onMessage) {
-				this.url = url;
-				this.onMessage = onMessage;
-				this.ws = null;
-				this.reconnectAttempts = 0;
-				this.maxReconnectAttempts = 10;
-				this.baseDelay = 1000;
-				this.maxDelay = 30000;
-			}
-
-			connect() {
-				try {
-					this.ws = new WebSocket(this.url);
-					this.ws.onopen = () => {
-						console.log('WebSocket connected');
-						this.reconnectAttempts = 0;
-						setConnectionStatus(true);
-					};
-					this.ws.onmessage = (e) => {
-						try {
-							this.onMessage(JSON.parse(e.data));
-						} catch (err) {
-							console.error('Failed to parse message:', err);
-						}
-					};
-					this.ws.onclose = () => {
-						console.log('WebSocket disconnected');
-						setConnectionStatus(false);
-						this.reconnect();
-					};
-					this.ws.onerror = (err) => console.error('WebSocket error:', err);
-				} catch (err) {
-					console.error('Failed to create WebSocket:', err);
-					this.reconnect();
-				}
-			}
-
-			reconnect() {
-				if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-					console.warn('Max reconnection attempts reached');
-					return;
-				}
-				this.reconnectAttempts++;
-				const delay = Math.min(this.baseDelay * Math.pow(2, this.reconnectAttempts), this.maxDelay);
-				console.log(`Reconnecting in ${delay}ms... (attempt ${this.reconnectAttempts})`);
-				setTimeout(() => this.connect(), delay);
-			}
-		}
-
-		// Initialize
-		document.addEventListener('DOMContentLoaded', () => {
-			const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-			const wsUrl = `${protocol}//${window.location.host}/torrents/ws`;
-
-			const ws = new WSConnection(wsUrl, (data) => {
-				updateStats(data);
-				updateTorrentList(data.torrents);
-			});
-
-			ws.connect();
-		});
-	</script>
+                    this.socket.onclose = () => {
+                        this.connected = false;
+                        setTimeout(() => this.connect(), 2000);
+                    };
+                }
+            }
+        }
+    </script>
 </body>
-
 </html>
