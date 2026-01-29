@@ -1,1 +1,1 @@
-filecache the search
+- embed alpine.js and pico css in the binary instead of using cdn
