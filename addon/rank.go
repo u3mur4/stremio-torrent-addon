@@ -87,13 +87,14 @@ func (r *ranker) rank(torrents []api.TorrentInfo) []api.TorrentInfo {
 // score represents a multi-dimensional ranking score.
 // Fields are ordered by importance for comparison.
 type score struct {
-	IsLocal         bool // Torrent is already downloaded or being downloaded
-	SeasonMatch     bool // Exact season match (highest priority)
-	EpisodeMatch    bool // Exact episode match
-	LanguageScore   int  // Language preference score
-	ResolutionScore int  // Resolution preference score
-	SeederScore     int  // Seeders (capped and scaled)
-	SizeScore       int  // Size preference (smaller preferred)
+	IsLocal           bool // Torrent is already downloaded or being downloaded
+	SeasonMatch       bool // Exact season match (highest priority)
+	EpisodeMatch      bool // Exact episode match
+	IsSpecificEpisode bool // True if torrent contains ONLY the target episode (not a pack)
+	LanguageScore     int  // Language preference score (max + bonus for multiple)
+	ResolutionScore   int  // Resolution preference score
+	Seeders           int  // Actual seeder count (higher is better)
+	Size              int  // Actual file size in bytes (smaller is better)
 }
 
 // compare returns:
@@ -111,16 +112,25 @@ func (s score) compare(other score) int {
 	if c := compareBool(s.EpisodeMatch, other.EpisodeMatch); c != 0 {
 		return c
 	}
+	// Specific episode should rank higher than season packs
+	if c := compareBool(s.IsSpecificEpisode, other.IsSpecificEpisode); c != 0 {
+		return c
+	}
 	if c := cmp.Compare(s.LanguageScore, other.LanguageScore); c != 0 {
 		return c
 	}
 	if c := cmp.Compare(s.ResolutionScore, other.ResolutionScore); c != 0 {
 		return c
 	}
-	if c := cmp.Compare(s.SeederScore, other.SeederScore); c != 0 {
+	// Use actual seeder count (higher is better)
+	if c := cmp.Compare(s.Seeders, other.Seeders); c != 0 {
 		return c
 	}
-	return cmp.Compare(s.SizeScore, other.SizeScore)
+	// Use actual size (smaller is better - negate for comparison)
+	if c := cmp.Compare(other.Size, s.Size); c != 0 {
+		return c
+	}
+	return 0
 }
 
 // compareBool compares booleans where true > false.
@@ -138,15 +148,17 @@ func compareBool(a, b bool) int {
 // score calculates the ranking score for a single torrent.
 func (r *ranker) score(t api.TorrentInfo) score {
 	seasons, episodes := t.GetSeasonAndEpisode()
+	langs := t.GetLanguages()
 
 	return score{
-		IsLocal:         r.req.LocalTorrentIDs[t.GetID()],
-		SeasonMatch:     r.matchesSeason(seasons),
-		EpisodeMatch:    r.matchesEpisode(episodes),
-		LanguageScore:   r.languageScore(t.GetLanguages()),
-		ResolutionScore: r.resolutionScore(t.GetResolution()),
-		SeederScore:     seederScore(t.GetSeeders()),
-		SizeScore:       sizeScore(t.GetSize()),
+		IsLocal:           r.req.LocalTorrentIDs[t.GetID()],
+		SeasonMatch:       r.matchesSeason(seasons),
+		EpisodeMatch:      r.matchesEpisode(episodes),
+		IsSpecificEpisode: r.isSpecificEpisode(episodes),
+		LanguageScore:     r.languageScore(langs),
+		ResolutionScore:   r.resolutionScore(t.GetResolution()),
+		Seeders:           t.GetSeeders(),
+		Size:              t.GetSize(),
 	}
 }
 
@@ -172,13 +184,37 @@ func (r *ranker) matchesEpisode(episodes []int) bool {
 	return slices.Contains(episodes, r.req.TargetEpisode)
 }
 
-// languageScore returns the maximum priority score for any matching language.
+// isSpecificEpisode returns true if the torrent contains ONLY the target episode.
+// This helps prioritize specific episode releases over season packs.
+func (r *ranker) isSpecificEpisode(episodes []int) bool {
+	if !r.wantsEpisode {
+		return false // Doesn't matter for movies
+	}
+	// Empty episodes = season pack, not specific
+	if len(episodes) == 0 {
+		return false
+	}
+	// Single episode that matches = specific episode
+	// Multiple episodes = pack/range
+	return len(episodes) == 1 && episodes[0] == r.req.TargetEpisode
+}
+
+// languageScore returns the maximum priority score for any matching language
+// plus a bonus for having multiple preferred languages.
 func (r *ranker) languageScore(langs []string) int {
 	maxScore := 0
+	matchCount := 0
 	for _, lang := range langs {
 		if priority, ok := r.langPriority[strings.ToLower(lang)]; ok {
-			maxScore = max(maxScore, priority)
+			if priority > maxScore {
+				maxScore = priority
+			}
+			matchCount++
 		}
+	}
+	// Bonus for multiple preferred languages (encourages multi-lang releases)
+	if matchCount > 1 {
+		maxScore += matchCount - 1
 	}
 	return maxScore
 }
@@ -186,48 +222,4 @@ func (r *ranker) languageScore(langs []string) int {
 // resolutionScore returns the priority score for the torrent's resolution.
 func (r *ranker) resolutionScore(res string) int {
 	return r.resPriority[strings.ToLower(res)]
-}
-
-// seederScore converts seeders to a bucketed score.
-// The scoring uses diminishing returns to prevent huge seeder counts
-// from dominating the ranking.
-func seederScore(seeders int) int {
-	switch {
-	case seeders >= 100:
-		return 5
-	case seeders >= 50:
-		return 4
-	case seeders >= 20:
-		return 3
-	case seeders >= 5:
-		return 2
-	case seeders >= 1:
-		return 1
-	default:
-		return 0
-	}
-}
-
-const (
-	gb = 1 << 30 // 1 GiB in bytes
-)
-
-// sizeScore returns a score based on file size.
-// Smaller files are preferred (inverted scale).
-func sizeScore(size int) int {
-	sizeGB := size / gb
-	switch {
-	case sizeGB < 2:
-		return 5 // Small files preferred
-	case sizeGB < 5:
-		return 4
-	case sizeGB < 15:
-		return 3
-	case sizeGB < 30:
-		return 2
-	case sizeGB < 50:
-		return 1
-	default:
-		return 0 // Very large files least preferred
-	}
 }
