@@ -15,6 +15,7 @@ import (
 	"github.com/go-acme/lego/v4/challenge"
 	legodesec "github.com/go-acme/lego/v4/providers/dns/desec"
 	"github.com/sirupsen/logrus"
+	"github.com/u3mur4/stremio-torrent-addon/logger"
 )
 
 const (
@@ -34,7 +35,7 @@ func NewDesecManager(token, domain string) *DesecManager {
 	return &DesecManager{
 		token:  token,
 		domain: domain,
-		log:    logrus.WithField("component", "desec"),
+		log:    logger.L.WithField("component", "desec"),
 	}
 }
 
@@ -78,7 +79,7 @@ func (dm *DesecManager) SyncDNS() error {
 }
 
 func (dm *DesecManager) UpdateDeSECDNS(ip string) error {
-	dm.log.WithFields(logrus.Fields{
+	dm.log.WithFields(map[string]interface{}{
 		"domain": dm.domain,
 		"ip":     ip,
 	}).Info("updating DNS record")

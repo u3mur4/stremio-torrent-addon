@@ -8,6 +8,7 @@ import (
 
 	ts "github.com/anacrolix/torrent"
 	"github.com/sirupsen/logrus"
+	"github.com/u3mur4/stremio-torrent-addon/logger"
 	"github.com/u3mur4/stremio-torrent-addon/site"
 	"github.com/u3mur4/stremio-torrent-addon/site/api"
 )
@@ -41,7 +42,7 @@ func NewAddon(name string, args map[string]interface{}, config *Config, torrentS
 		torrentServer: torrentServer,
 		config:        config,
 		baseURL:       baseURL,
-		log:           logrus.WithField("site", name),
+		log:           logger.L.WithField("site", name),
 	}, nil
 }
 
@@ -129,7 +130,7 @@ func (sa *Addon) Search(request api.SearchRequest) ([]Stream, error) {
 		})
 	}
 
-	sa.log.WithFields(logrus.Fields{
+	sa.log.WithFields(map[string]interface{}{
 		"imdb_id": request.ImdbID,
 		"results": len(streams),
 	}).Debug("search completed")

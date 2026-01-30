@@ -13,6 +13,7 @@ import (
 
 	"github.com/anacrolix/torrent"
 	"github.com/sirupsen/logrus"
+	"github.com/u3mur4/stremio-torrent-addon/logger"
 )
 
 type TorrentKey struct {
@@ -78,7 +79,7 @@ func NewTorrentServer(downloadsDir, cacheDir string) (*TorrentServer, error) {
 		ActiveStreams:  map[TorrentKey]int{},
 		DownloadDir:    downloadsDir,
 		storeDir:       storeDir,
-		log:            logrus.WithField("component", "torrent"),
+		log:            logger.L.WithField("component", "torrent"),
 	}, nil
 }
 
@@ -143,7 +144,7 @@ func (s *TorrentServer) add(key TorrentKey, torrentPath string, download bool) (
 		s.mu.Lock()
 		s.TorrentsCache[key] = tr
 		s.mu.Unlock()
-		s.log.WithFields(logrus.Fields{
+		s.log.WithFields(map[string]interface{}{
 			"key":  key,
 			"name": tr.Name(),
 		}).Info("torrent added")

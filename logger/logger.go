@@ -4,10 +4,15 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
+// L is the package logger instance
+var L *logrus.Logger
+
 func Init(logLevel string) {
+	L = logrus.New()
+
 	level, err := logrus.ParseLevel(logLevel)
 	if err != nil {
-		logrus.Fatalf("Invalid log level: %v", err)
+		L.Fatalf("invalid log level: %v", err)
 	}
-	logrus.SetLevel(level)
+	L.SetLevel(level)
 }

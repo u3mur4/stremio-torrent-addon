@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sirupsen/logrus"
 	"github.com/spf13/viper"
+	"github.com/u3mur4/stremio-torrent-addon/logger"
 )
 
 type AddonConfig struct {
@@ -49,7 +49,7 @@ func (c *Config) ApplyDefaults() {
 	defaultExpiration := 168 * time.Hour
 
 	if c.DownloadDir == "" {
-		logrus.Fatal("Download directory is not set")
+		logger.L.Fatal("download directory is not set")
 	}
 
 	for i := range c.Sites {

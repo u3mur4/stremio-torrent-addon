@@ -22,6 +22,7 @@ import (
 	"github.com/go-acme/lego/v4/lego"
 	"github.com/go-acme/lego/v4/registration"
 	"github.com/sirupsen/logrus"
+	"github.com/u3mur4/stremio-torrent-addon/logger"
 )
 
 const (
@@ -81,7 +82,7 @@ func NewSSLManager(baseURL *url.URL, dnsProvider challenge.Provider, certEmail s
 		dnsProvider: dnsProvider,
 		certDir:     certDir,
 		certEmail:   certEmail,
-		log:         logrus.WithField("component", "ssl"),
+		log:         logger.L.WithField("component", "ssl"),
 	}, nil
 }
 
@@ -120,7 +121,7 @@ func (sm *SSLManager) CertExistsAndValid() bool {
 
 	expiryLimit := time.Now().AddDate(0, 0, certExpiryDays)
 	if cert.NotAfter.Before(expiryLimit) {
-		sm.log.WithFields(logrus.Fields{
+		sm.log.WithFields(map[string]interface{}{
 			"expires": cert.NotAfter,
 			"days":    certExpiryDays,
 		}).Warn("certificate expires soon, will renew")

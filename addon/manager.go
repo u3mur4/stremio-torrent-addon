@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/sirupsen/logrus"
+	"github.com/u3mur4/stremio-torrent-addon/logger"
 )
 
 type ManagerOptions struct {
@@ -26,14 +26,14 @@ func (opts *ManagerOptions) cacheDir() string {
 	if opts.CacheDir == "" {
 		userCacheDir, err := os.UserCacheDir()
 		if err != nil {
-			logrus.WithError(err).Fatal("Failed to get user cache directory")
+			logger.L.WithError(err).Fatal("failed to get user cache directory")
 		}
 
 		cacheDir := filepath.Join(userCacheDir, "stremio-torrent-addon")
 
 		err = ensureDirExists(cacheDir)
 		if err != nil {
-			logrus.WithError(err).Fatal("Failed to create cache directory")
+			logger.L.WithError(err).Fatal("failed to create cache directory")
 		}
 
 		opts.CacheDir = cacheDir
@@ -57,7 +57,7 @@ func (opts *ManagerOptions) baseURL() *url.URL {
 	}
 	u, err := url.Parse(opts.URL)
 	if err != nil {
-		logrus.WithError(err).Fatal("Failed to parse base URL")
+		logger.L.WithError(err).Fatal("failed to parse base URL")
 	}
 	u.Host = net.JoinHostPort(u.Hostname(), strconv.Itoa(opts.port()))
 	return u
@@ -81,7 +81,7 @@ func NewManager(downloadDir string, options ManagerOptions) (*Manager, error) {
 		return nil, fmt.Errorf("failed to create torrent server: %w", err)
 	}
 	if err := server.LoadTorrents(); err != nil {
-		logrus.WithError(err).Warn("failed to load some torrents")
+		logger.L.WithError(err).Warn("failed to load some torrents")
 	}
 
 	return &Manager{
@@ -132,8 +132,8 @@ func (am *Manager) Run() error {
 
 	sslManager, err := am.initSSLManager()
 	if err != nil {
-		logrus.WithError(err).Warn("Skipping SSL handling, falling back to HTTP")
-		logrus.WithFields(logrus.Fields{"port": am.port, "mode": "HTTP"}).Info("Starting server")
+		logger.L.WithError(err).Warn("skipping SSL handling, falling back to HTTP")
+		logger.L.WithFields(map[string]interface{}{"port": am.port, "mode": "HTTP"}).Info("starting server")
 		go am.torrentServer.StartCleanupLoop(context.Background(), am.getSiteExpirations())
 		return am.Router().Run(addr)
 	}
@@ -150,12 +150,12 @@ func (am *Manager) initSSLManager() (*SSLManager, error) {
 	desec := NewDesecManager(am.desecToken, am.baseURL.Hostname())
 
 	if err := desec.SyncDNS(); err != nil {
-		logrus.WithError(err).Warn("Failed to sync DNS")
+		logger.L.WithError(err).Warn("failed to sync DNS")
 	}
 
 	email, err := desec.AccountEmail()
 	if err != nil {
-		logrus.WithError(err).Warn("Failed to fetch deSEC account email")
+		logger.L.WithError(err).Warn("failed to fetch deSEC account email")
 	}
 
 	dnsProvider, err := desec.SetupDNSProvider()
@@ -174,7 +174,7 @@ func (am *Manager) runWithSSL(sslManager *SSLManager, addr string) error {
 	}
 	go sslManager.StartRenewalLoop(context.Background())
 	certPath, keyPath := sslManager.CertPaths()
-	logrus.WithFields(logrus.Fields{"port": am.port, "mode": "HTTPS", "domain": sslManager.domain}).Info("Starting server")
+	logger.L.WithFields(map[string]interface{}{"port": am.port, "mode": "HTTPS", "domain": sslManager.domain}).Info("starting server")
 	go am.torrentServer.StartCleanupLoop(context.Background(), am.getSiteExpirations())
 	return am.Router().RunTLS(addr, certPath, keyPath)
 }
@@ -186,7 +186,7 @@ func (am *Manager) torrentsPageHandler() gin.HandlerFunc {
 		c.Header("Content-Type", "text/html; charset=utf-8")
 		html, err := renderTorrentsHTML(data)
 		if err != nil {
-			logrus.WithError(err).Error("Failed to render torrents page")
+			logger.L.WithError(err).Error("failed to render torrents page")
 			c.String(500, err.Error())
 			return
 		}

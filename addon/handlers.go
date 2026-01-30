@@ -13,7 +13,7 @@ import (
 
 	ts "github.com/anacrolix/torrent"
 	"github.com/gin-gonic/gin"
-	"github.com/sirupsen/logrus"
+	"github.com/u3mur4/stremio-torrent-addon/logger"
 	"github.com/u3mur4/stremio-torrent-addon/site/api"
 )
 
@@ -124,11 +124,11 @@ func getReader(file *ts.File, downloadDir string) io.ReadCloser {
 	localFilePath := path.Join(downloadDir, file.Path())
 	if info, err := os.Stat(localFilePath); err == nil && info.Size() == file.Length() {
 		if f, err := os.Open(localFilePath); err == nil {
-			logrus.WithField("path", file.DisplayPath()).Debug("streaming from local file")
+			logger.L.WithField("path", file.DisplayPath()).Debug("streaming from local file")
 			return f
 		}
 	}
-	logrus.WithField("path", file.DisplayPath()).Debug("streaming from torrent client")
+	logger.L.WithField("path", file.DisplayPath()).Debug("streaming from torrent client")
 	return file.NewReader()
 }
 
@@ -213,9 +213,9 @@ func streamFile(c *gin.Context, r io.Reader, start, end int64) {
 		_, err := io.CopyN(w, r, end-start+1)
 		if err != nil && err != io.EOF {
 			if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
-				logrus.Debug("stream timeout, client disconnected")
+				logger.L.Debug("stream timeout, client disconnected")
 			} else {
-				logrus.WithError(err).Debug("stream interrupted")
+				logger.L.WithError(err).Debug("stream interrupted")
 			}
 		}
 		return false
