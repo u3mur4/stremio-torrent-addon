@@ -31,12 +31,8 @@ func main() {
 			}
 
 			for _, config := range cfg.Sites {
-				// TODO: handle other params at site args also
-				args := map[string]interface{}{
-					"username": config.Username,
-					"password": config.Password,
-				}
-				if err := manager.AddAddon(config.Type, args, addon.Config{
+				siteArgs := cfg.GetSiteArgs(config.Type)
+				if err := manager.AddAddon(config.Type, siteArgs, addon.Config{
 					Languages:   config.Languages,
 					Resolutions: config.Resolutions,
 					Expiration:  config.Expiration,
@@ -50,8 +46,7 @@ func main() {
 			}
 		},
 	}
-	cmd.Flags().String("config", "", "Path to config file")
-	cmd.MarkFlagRequired("config")
+	cmd.Flags().String("config", "", "Path to config file (optional, will auto-discover if not set)")
 
 	if err := cmd.Execute(); err != nil {
 		panic(err)
