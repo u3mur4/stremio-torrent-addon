@@ -1,0 +1,36 @@
+services:
+  stremio-torrent-hub:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: stremio-torrent-hub
+    volumes:
+      - ./data:/data
+      - ./cache:/cache
+      # Optional: mount a config file
+      # - ./config.yaml:/config/config.yaml:ro
+    ports:
+      - "8443:8443"
+    environment:
+      STREMIO_DOWNLOADS_DIR: /data
+      STREMIO_CACHE_DIR: /cache
+      STREMIO_LOG_LEVEL: info
+      # STREMIO_PORT: 8443
+      # Optional: deSEC token for dynamic DNS
+      # STREMIO_DESEC_TOKEN: your-desec-token
+
+      # Site 1: NewInsane
+      STREMIO_NEWINSANE_USERNAME: your-username
+      STREMIO_NEWINSANE_PASSWORD: your-password
+      STREMIO_NEWINSANE_LANGUAGES: hun
+      STREMIO_NEWINSANE_RESOLUTIONS: 720p,1080p
+      STREMIO_NEWINSANE_EXPIRATION: 168h
+
+      # Site 2: nCore
+      STREMIO_NCORE_USERNAME: your-username
+      STREMIO_NCORE_PASSWORD: your-password
+      STREMIO_NCORE_LANGUAGES: hun
+      STREMIO_NCORE_RESOLUTIONS: 2160p,1080p,720p
+      STREMIO_NCORE_EXPIRATION: 168h
+
+    restart: unless-stopped
