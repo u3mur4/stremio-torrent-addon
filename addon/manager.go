@@ -119,6 +119,9 @@ func (am *Manager) Router() *gin.Engine {
 	engine.GET("/torrents", am.torrentsPageHandler())
 	engine.GET("/torrents/ws", am.torrentsWebSocketHandler())
 
+	// Static files (CSS, JS)
+	engine.GET("/static/*filepath", StaticFilesHandler())
+
 	return engine
 }
 

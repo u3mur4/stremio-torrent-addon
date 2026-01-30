@@ -16,6 +16,7 @@ import (
 )
 
 //go:embed static/torrents.tmpl.html
+//go:embed static/vendor/*
 var staticFiles embed.FS
 
 type torrentRow struct {
@@ -173,4 +174,39 @@ func renderTorrentsHTML(data torrentsData) (string, error) {
 	}
 
 	return buf.String(), nil
+}
+
+// StaticFilesHandler serves embedded static files (CSS, JS)
+// Only whitelisted vendor files are served to prevent directory traversal attacks
+func StaticFilesHandler() gin.HandlerFunc {
+	// Whitelist of allowed files with their content types
+	allowedFiles := map[string]string{
+		"pico.min.css":  "text/css",
+		"alpine.min.js": "application/javascript",
+	}
+
+	return func(c *gin.Context) {
+		path := strings.TrimPrefix(c.Param("filepath"), "/")
+
+		// Only allow specific filenames from the whitelist
+		contentType, allowed := allowedFiles[path]
+		if !allowed {
+			c.Status(http.StatusNotFound)
+			return
+		}
+
+		// Read file from embedded filesystem
+		data, err := staticFiles.ReadFile("static/vendor/" + path)
+		if err != nil {
+			c.Status(http.StatusNotFound)
+			return
+		}
+
+		// Set security headers
+		c.Header("Content-Type", contentType)
+		c.Header("Cache-Control", "public, max-age=86400") // Cache for 1 day
+		c.Header("X-Content-Type-Options", "nosniff")
+
+		c.Data(http.StatusOK, contentType, data)
+	}
 }

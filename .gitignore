@@ -2,3 +2,6 @@ stremio-torrent-addon
 config.yaml
 __debug_bin*
 .vscode/*
+
+# Downloaded vendor files (downloaded via go:generate)
+addon/static/vendor/
