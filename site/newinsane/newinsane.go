@@ -20,7 +20,8 @@ func New(username, password string) (api.Site, error) {
 			"password":  {password},
 			"notsecure": {"1"},
 		},
-		LoginPath: "login.php",
+		LoginPath:         "login.php",
+		SessionCookieName: "pass",
 	}
 
 	session, err := api.NewSession("https://newinsane.info/", login)

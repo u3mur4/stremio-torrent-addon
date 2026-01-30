@@ -21,8 +21,9 @@ type Session struct {
 }
 
 type LoginConfig struct {
-	LoginPath  string
-	FormFields url.Values
+	LoginPath         string
+	FormFields        url.Values
+	SessionCookieName string // Name of the session cookie (e.g., "PHPSESSID", "sessionid"). If empty, any cookie indicates authentication.
 }
 
 func NewSession(site string, config LoginConfig) (*Session, error) {
@@ -116,7 +117,20 @@ func (s *Session) Get(path string, query url.Values) (*http.Request, error) {
 
 func (c *Session) isAuthenticated() bool {
 	cookies := c.client.Jar.Cookies(c.BaseURL)
-	return len(cookies) > 0
+
+	// If no specific session cookie name is configured, check for any cookie
+	// (cookie jar automatically filters expired cookies)
+	if c.Config.SessionCookieName == "" {
+		return len(cookies) > 0
+	}
+
+	// Check for specific session cookie name
+	for _, cookie := range cookies {
+		if cookie.Name == c.Config.SessionCookieName {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *Session) login() error {

@@ -25,7 +25,8 @@ func New(username, password string) (api.Site, error) {
 			"submitted":       {"1"},
 			"ne_leptessen_ki": {"1"},
 		},
-		LoginPath: "login.php",
+		LoginPath:         "login.php",
+		SessionCookieName: "PHPSESSID",
 	}
 
 	session, err := api.NewSession("https://ncore.pro/", login)
