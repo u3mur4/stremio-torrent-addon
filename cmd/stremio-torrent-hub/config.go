@@ -155,9 +155,9 @@ func LoadConfig(configPath string) (*Config, error) {
 		v.SetConfigName("config")
 		v.AddConfigPath(".")
 		if home, err := os.UserHomeDir(); err == nil {
-			v.AddConfigPath(home + "/.config/stremio-torrent-hub")
+			v.AddConfigPath(home + "/.config/stremio-torrent-addon")
 		}
-		v.AddConfigPath("/etc/stremio-torrent-hub")
+		v.AddConfigPath("/etc/stremio-torrent-addon")
 	}
 
 	if err := v.ReadInConfig(); err != nil {

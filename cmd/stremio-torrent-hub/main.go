@@ -10,9 +10,9 @@ const version = "0.0.1"
 
 func main() {
 	cmd := &cobra.Command{
-		Use:     "stremio-torrent-hub",
-		Short:   "Stremio Torrent Hub",
-		Long:    "A torrent hub for Stremio that proxies torrent sites.",
+		Use:     "stremio-torrent-addon",
+		Short:   "Stremio Torrent Addon",
+		Long:    "A torrent addon for Stremio that proxies torrent sites.",
 		Version: version,
 		Run: func(cmd *cobra.Command, args []string) {
 			configPath, _ := cmd.Flags().GetString("config")
