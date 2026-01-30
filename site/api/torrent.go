@@ -1,7 +1,9 @@
 package api
 
 import (
+	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -51,29 +53,47 @@ func ParseSeasonsAndEpisodes(filename string) ([]int, []int) {
 	seasonSet := make(map[int]bool)
 	episodeSet := make(map[int]bool)
 
-	re := regexp.MustCompile(`(?:[Ss](\d{2})(?:-(\d{2}))?)|(?:[Ee](\d{2})(?:-(\d{2}))?)`)
-	matches := re.FindAllStringSubmatch(filename, -1)
+	// Pattern to match ranges first: S01-S03 or E01-E05 (supports both 1 and 2 digit numbers)
+	// Note: ranges include the S/E prefix on both sides (e.g., S01-S03 not S01-03)
+	reRange := regexp.MustCompile(`[Ss](\d{1,2})-[Ss](\d{1,2})|[Ee](\d{1,2})-[Ee](\d{1,2})`)
 
-	for _, match := range matches {
-		if len(match[1]) > 0 {
-			startSeason, _ := strconv.Atoi(match[1])
-			seasonSet[startSeason] = true
-			if len(match[2]) > 0 {
-				endSeason, _ := strconv.Atoi(match[2])
-				for s := startSeason + 1; s <= endSeason; s++ {
-					seasonSet[s] = true
-				}
+	// Pattern to match single values: S01, S1, E05, E5 (supports both 1 and 2 digit numbers)
+	reSingle := regexp.MustCompile(`[Ss](\d{1,2})|[Ee](\d{1,2})`)
+
+	// First, find all ranges and expand them
+	rangeMatches := reRange.FindAllStringSubmatch(filename, -1)
+	for _, match := range rangeMatches {
+		// Check for season range: groups 1 and 2 contain the start and end season numbers
+		if len(match[1]) > 0 && len(match[2]) > 0 {
+			start, _ := strconv.Atoi(match[1])
+			end, _ := strconv.Atoi(match[2])
+			for s := start; s <= end; s++ {
+				seasonSet[s] = true
 			}
 		}
-		if len(match[3]) > 0 {
-			startEpisode, _ := strconv.Atoi(match[3])
-			episodeSet[startEpisode] = true
-			if len(match[4]) > 0 {
-				endEpisode, _ := strconv.Atoi(match[4])
-				for e := startEpisode + 1; e <= endEpisode; e++ {
-					episodeSet[e] = true
-				}
+		// Check for episode range: groups 3 and 4 contain the start and end episode numbers
+		if len(match[3]) > 0 && len(match[4]) > 0 {
+			start, _ := strconv.Atoi(match[3])
+			end, _ := strconv.Atoi(match[4])
+			for e := start; e <= end; e++ {
+				episodeSet[e] = true
 			}
+		}
+	}
+
+	// Remove matched ranges from filename to avoid double-processing single values
+	withoutRanges := reRange.ReplaceAllString(filename, "")
+
+	// Then find single values in remaining text
+	singleMatches := reSingle.FindAllStringSubmatch(withoutRanges, -1)
+	for _, match := range singleMatches {
+		if len(match[1]) > 0 {
+			season, _ := strconv.Atoi(match[1])
+			seasonSet[season] = true
+		}
+		if len(match[2]) > 0 {
+			episode, _ := strconv.Atoi(match[2])
+			episodeSet[episode] = true
 		}
 	}
 
@@ -88,6 +108,7 @@ func mapToSlice(m map[int]bool) []int {
 	for k := range m {
 		result = append(result, k)
 	}
+	slices.Sort(result)
 	return result
 }
 
@@ -101,31 +122,42 @@ func ParseSizeString(bytes string) (int, error) {
 		"PiB": 5, "PB": 5,
 	}
 
+	// Trim leading and trailing whitespace
+	bytes = strings.TrimSpace(bytes)
+
 	var numStr string
 	var unitStr string
+
+	// Find the first non-numeric character (excluding . and ,)
 	for i, r := range bytes {
 		if r >= '0' && r <= '9' || r == '.' || r == ',' {
 			continue
 		}
-		if r == ' ' {
-			numStr = strings.TrimSpace(bytes[:i])
-			unitStr = strings.TrimSpace(bytes[i:])
-			break
-		}
+		// Found start of unit, split here
+		numStr = strings.TrimSpace(bytes[:i])
+		unitStr = strings.TrimSpace(bytes[i:])
+		break
 	}
 
+	// If no unit found, entire string is the number
 	if numStr == "" {
-		numStr = strings.TrimSpace(bytes)
+		numStr = bytes
 		unitStr = ""
 	}
 
+	// Replace comma with dot for decimal parsing
 	numStr = strings.ReplaceAll(numStr, ",", ".")
 	value, err := strconv.ParseFloat(numStr, 64)
 	if err != nil {
 		return 0, err
 	}
 
-	power := units[unitStr]
+	// Check if unit is valid
+	power, exists := units[unitStr]
+	if !exists && unitStr != "" {
+		return 0, fmt.Errorf("unknown unit: %s", unitStr)
+	}
+
 	multiplier := int64(1)
 	for i := 0; i < power; i++ {
 		multiplier *= 1024
@@ -134,7 +166,7 @@ func ParseSizeString(bytes string) (int, error) {
 }
 
 func ParseInt(s string) int {
-	n, err := strconv.Atoi(s)
+	n, err := strconv.Atoi(strings.TrimSpace(s))
 	if err != nil {
 		return 0
 	}
@@ -151,7 +183,7 @@ func ParseResolution(name string) string {
 }
 
 func ParseLanguages(name string) []string {
-	supported := map[string]bool{"hun": true, "eng": true, "ger": true, "fr": true}
+	supported := map[string]bool{"hun": true, "eng": true, "ger": true}
 	resultMap := map[string]bool{}
 
 	// Split by common torrent delimiters: . , - _ [ ] ( ) and space
@@ -170,5 +202,6 @@ func ParseLanguages(name string) []string {
 	for lang := range resultMap {
 		languages = append(languages, lang)
 	}
+	slices.Sort(languages)
 	return languages
 }
