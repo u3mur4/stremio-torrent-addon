@@ -47,6 +47,11 @@ func (sc *MemoryCache[T]) GetOrFetch(key string, fetcher func() (T, error)) (T, 
 		return result, err
 	}
 
+	// Skip caching if limit is 0 (cache disabled)
+	if sc.Limit <= 0 {
+		return result, nil
+	}
+
 	if len(sc.order) >= sc.Limit {
 		oldestKey := sc.order[0]
 		delete(sc.cache, oldestKey)
