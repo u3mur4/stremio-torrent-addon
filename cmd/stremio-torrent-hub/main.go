@@ -6,11 +6,14 @@ import (
 	"github.com/u3mur4/stremio-torrent-addon/logger"
 )
 
+const version = "0.0.1"
+
 func main() {
 	cmd := &cobra.Command{
-		Use:   "stremio-torrent-hub",
-		Short: "Stremio Torrent Hub",
-		Long:  "A torrent hub for Stremio that proxies torrent sites.",
+		Use:     "stremio-torrent-hub",
+		Short:   "Stremio Torrent Hub",
+		Long:    "A torrent hub for Stremio that proxies torrent sites.",
+		Version: version,
 		Run: func(cmd *cobra.Command, args []string) {
 			configPath, _ := cmd.Flags().GetString("config")
 			cfg, err := LoadConfig(configPath)
