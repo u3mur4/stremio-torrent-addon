@@ -9,11 +9,9 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
-	"net"
 	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/go-acme/lego/v4/certcrypto"
@@ -48,29 +46,20 @@ type SSLManager struct {
 
 func NewSSLManager(baseURL *url.URL, dnsProvider challenge.Provider, certEmail string, certDir string) (*SSLManager, error) {
 	if baseURL == nil {
-		return nil, fmt.Errorf("baseURL is required for SSL operations")
+		return nil, fmt.Errorf("baseURL required")
 	}
 	if baseURL.Scheme != "https" {
-		return nil, fmt.Errorf("baseURL must use HTTPS scheme")
+		return nil, fmt.Errorf("baseURL must use HTTPS")
 	}
 	domain := baseURL.Hostname()
-	if domain == "" {
-		return nil, fmt.Errorf("domain is required for SSL operations")
-	}
-	if domain == "localhost" {
-		return nil, fmt.Errorf("domain is required for SSL operations")
-	}
-	if net.ParseIP(domain) != nil {
-		return nil, fmt.Errorf("domain is required for SSL operations")
-	}
-	if len(strings.Split(domain, ".")) < 2 {
-		return nil, fmt.Errorf("domain must have at least two parts")
+	if !isValidDomain(domain) {
+		return nil, fmt.Errorf("invalid domain: must be FQDN (not empty, localhost, or IP)")
 	}
 	if dnsProvider == nil {
-		return nil, fmt.Errorf("dnsProvider is required for SSL operations")
+		return nil, fmt.Errorf("dnsProvider required")
 	}
-	if certEmail == "" {
-		return nil, fmt.Errorf("CertEmail is required for SSL operations")
+	if !isValidEmail(certEmail) {
+		return nil, fmt.Errorf("invalid email format")
 	}
 	err := ensureDirExists(certDir)
 	if err != nil {

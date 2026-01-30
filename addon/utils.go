@@ -160,6 +160,23 @@ func ensureDirExists(path string) error {
 	return nil
 }
 
+func isValidDomain(domain string) bool {
+	if domain == "" || domain == "localhost" {
+		return false
+	}
+	if net.ParseIP(domain) != nil {
+		return false
+	}
+	if len(strings.Split(domain, ".")) < 2 {
+		return false
+	}
+	return true
+}
+
+func isValidEmail(email string) bool {
+	return email != "" && strings.Contains(email, "@")
+}
+
 func LocalIP() (string, error) {
 	addrs, err := net.InterfaceAddrs()
 	if err != nil {
