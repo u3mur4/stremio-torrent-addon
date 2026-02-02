@@ -86,7 +86,8 @@ func (sm *SSLManager) Update() error {
 }
 
 func (sm *SSLManager) CertPaths() (certPath, keyPath string) {
-	return filepath.Join(sm.certDir, "cert.crt"), filepath.Join(sm.certDir, "cert.key")
+	domainDir := filepath.Join(sm.certDir, sm.domain)
+	return filepath.Join(domainDir, "cert.crt"), filepath.Join(domainDir, "cert.key")
 }
 
 func (sm *SSLManager) CertExistsAndValid() bool {

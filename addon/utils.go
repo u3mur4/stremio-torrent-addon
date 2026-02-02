@@ -174,7 +174,37 @@ func isValidDomain(domain string) bool {
 }
 
 func isValidEmail(email string) bool {
-	return email != "" && strings.Contains(email, "@")
+	if email == "" {
+		return false
+	}
+
+	// Basic email validation: local@domain.tld
+	// - Must contain exactly one @
+	// - Must have content before @ (local part)
+	// - Must have content after @ (domain part)
+	// - Domain must have at least one dot
+	parts := strings.Split(email, "@")
+	if len(parts) != 2 {
+		return false
+	}
+
+	localPart := parts[0]
+	domainPart := parts[1]
+
+	if localPart == "" || domainPart == "" {
+		return false
+	}
+
+	if !strings.Contains(domainPart, ".") {
+		return false
+	}
+
+	// Domain part should not start or end with a dot
+	if strings.HasPrefix(domainPart, ".") || strings.HasSuffix(domainPart, ".") {
+		return false
+	}
+
+	return true
 }
 
 func LocalIP() (string, error) {

@@ -7,6 +7,12 @@ import (
 // L is the package logger instance
 var L *logrus.Logger
 
+func init() {
+	// Initialize with default warn level
+	L = logrus.New()
+	L.SetLevel(logrus.WarnLevel)
+}
+
 func Init(logLevel string) {
 	L = logrus.New()
 
