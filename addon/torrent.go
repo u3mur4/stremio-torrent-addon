@@ -171,9 +171,18 @@ func (s *TorrentServer) Delete(key TorrentKey) error {
 		return err
 	}
 
-	for _, f := range t.Files() {
-		if err := os.Remove(filepath.Join(s.DownloadDir, f.Path())); err != nil {
-			return err
+	// Get the main torrent folder from the first file's path
+	// This is the first directory component of f.Path()
+	files := t.Files()
+	if len(files) > 0 {
+		// f.Path() includes the torrent name as the first directory component
+		// e.g., "Nobody.2.2025/Sample/video.mp4"
+		parts := strings.SplitN(files[0].Path(), string(filepath.Separator), 2)
+		if len(parts) > 0 {
+			mainFolder := filepath.Join(s.DownloadDir, parts[0])
+			if err := os.RemoveAll(mainFolder); err != nil {
+				s.log.WithError(err).WithField("folder", mainFolder).Warn("failed to remove torrent folder")
+			}
 		}
 	}
 
